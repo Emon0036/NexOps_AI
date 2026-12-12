@@ -21,7 +21,7 @@ export const JSON_BODY_LIMIT = '100kb';
 
 /**
  * All /api/v1 route definitions. Every route goes through registerRoutes, which applies the
- * authentication, membership and permission middleware its access level requires and refuses
+ * authentication, membership and permission middleware its access level requires and requires that the request is not a state-changing request from an untrusted origin. This prevents
  * public routes that are not on the explicit allowlist.
  * @param {{ db: import('mysql2/promise').Pool, config: import('./config/env.js').AppConfig }} deps
  */
