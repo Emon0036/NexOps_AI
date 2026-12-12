@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+
+# Environment files: ignore every variant, keep only committed examples
+.env
+.env.*
+*.env
+!.env.example
+!**/.env.example
+
+# Secrets and keys
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# Local data
+*.sqlite
+*.sqlite3
+*.db
+/data/
+/uploads/
+.local/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Build and test outputs
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+/screenshots/
+blob-report/
+playwright/.cache/
+
+# Editor and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+

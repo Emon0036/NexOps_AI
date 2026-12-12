@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+package-lock.json
+
+# Project instruction files are kept exactly as supplied
+
+# Figma Make export, kept as supplied for design reference
+design-reference/
