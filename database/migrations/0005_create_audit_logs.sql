@@ -1,5 +1,5 @@
 -- Append-only security/audit trail. business_id is NULL for account-level events.
--- safe_metadata must never hold passwords, tokens, message bodies or other sensitive payloads.
+-- safe_metadata must never have any passwords, tokens, message bodies or any other sensitive info.
 CREATE TABLE audit_logs (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   business_id BIGINT UNSIGNED NULL,

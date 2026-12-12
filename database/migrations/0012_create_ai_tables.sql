@@ -1,4 +1,4 @@
--- Phase 08: per-business AI reply suggestion settings, curated knowledge and content-free usage.
+-- Per-business AI reply suggestion settings, curated knowledge and content-free usage for customer reply.
 
 CREATE TABLE ai_settings (
   business_id BIGINT UNSIGNED NOT NULL,

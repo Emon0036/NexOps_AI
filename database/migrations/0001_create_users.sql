@@ -1,5 +1,5 @@
--- Accounts. Email is stored normalized (trimmed, lower-case) by the application; the binary
--- collation plus the CHECK make uniqueness exact rather than accent- or case-folded.
+-- Accounts. Email is stored normalized;
+-- collation plus the CHECK make uniqueness.
 CREATE TABLE users (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(100) NOT NULL,

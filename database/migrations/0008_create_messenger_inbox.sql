@@ -1,3 +1,5 @@
+-- Messenger connection, never asked for passwords, tokens or sensitive information. 
+
 CREATE TABLE channels (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   business_id BIGINT UNSIGNED NOT NULL,
