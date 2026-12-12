@@ -1,5 +1,4 @@
--- Membership is the single source of truth for who may act in a business and with which role.
--- The primary key doubles as UNIQUE(business_id, user_id). Rows are revoked, not deleted.
+
 CREATE TABLE business_members (
   business_id BIGINT UNSIGNED NOT NULL,
   user_id BIGINT UNSIGNED NOT NULL,
