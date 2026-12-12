@@ -1,4 +1,4 @@
--- owner-enabled AI auto-pilot with guardrails.
+-- Phase 08 addendum: owner-enabled AI auto-pilot with guardrails (decided by the user 2026-12-12).
 
 ALTER TABLE ai_settings
   ADD COLUMN autopilot_enabled BOOLEAN NOT NULL DEFAULT FALSE AFTER enabled,

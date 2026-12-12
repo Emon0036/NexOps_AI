@@ -1,5 +1,6 @@
 -- Refresh-token sessions. Only SHA-256 hashes of the opaque refresh tokens are stored.
-
+-- Replay detection: on rotation the old hash moves to previous_token_hash; presenting a token
+-- that matches previous_token_hash means it was reused, and the session is revoked.
 CREATE TABLE sessions (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id BIGINT UNSIGNED NOT NULL,

@@ -1,4 +1,4 @@
--- Tenants. Businesses are archived, not deleted, so order and audit history stays unchanged and intact.
+-- Tenants. Businesses are archived, not deleted, so order and audit history stays intact.
 CREATE TABLE businesses (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(120) NOT NULL,
