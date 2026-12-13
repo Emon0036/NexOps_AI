@@ -98,26 +98,51 @@ export function Trend({ value, invert = false }) {
   );
 }
 
-/** KPI tile from the design: label, value, optional trend, footnote and sparkline. */
-export function Stat({ label, value, icon, trend, invert, foot, spark }) {
+/**
+ * KPI tile: label, value, optional trend, footnote and sparkline.
+ * `highlight` renders the violet hero variant (use once per row).
+ */
+export function Stat({ label, value, icon, trend, invert, foot, spark, highlight = false }) {
   return (
-    <Card className="relative overflow-hidden p-4">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-muted">{label}</span>
+    <Card
+      className={cn(
+        'relative overflow-hidden p-5',
+        highlight &&
+          'border-transparent bg-gradient-to-br from-[#7c4dff] via-primary to-[#4a1fd1] text-white dark:border-transparent [&_a]:text-accent',
+      )}
+    >
+      {highlight && (
+        <span
+          className="pointer-events-none absolute -top-16 -right-10 size-44 rounded-full bg-lilac/45 blur-3xl"
+          aria-hidden="true"
+        />
+      )}
+      <div className="relative flex items-center justify-between">
+        <span className={cn('text-[13px] font-medium', highlight ? 'text-white/80' : 'text-muted')}>
+          {label}
+        </span>
         {icon && (
           <span
-            className="grid size-7 place-items-center rounded-md bg-surface-2 text-muted [&_svg]:size-3.5"
+            className={cn(
+              'grid size-9 place-items-center rounded-full [&_svg]:size-4',
+              highlight ? 'bg-accent text-ink' : 'bg-primary-subtle text-primary',
+            )}
             aria-hidden="true"
           >
             {icon}
           </span>
         )}
       </div>
-      <div className="tabular mt-2.5 text-[22px] leading-7 font-semibold tracking-tight">
+      <div className="tabular relative mt-3 text-[30px] leading-9 font-semibold tracking-[-0.03em]">
         {value}
       </div>
-      <div className="mt-1.5 flex items-end justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs text-muted">
+      <div className="relative mt-1.5 flex items-end justify-between gap-2">
+        <div
+          className={cn(
+            'flex min-w-0 items-center gap-1.5 text-xs',
+            highlight ? 'text-white/75' : 'text-muted',
+          )}
+        >
           {trend !== undefined && <Trend value={trend} invert={invert} />}
           {foot}
         </div>
@@ -131,7 +156,7 @@ export function Progress({ value, tone = 'bg-primary', label }) {
   const clamped = Math.min(100, Math.max(0, value));
   return (
     <div
-      className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+      className="h-2 w-full overflow-hidden rounded-full bg-surface-3"
       role="progressbar"
       aria-label={label}
       aria-valuenow={Math.round(clamped)}

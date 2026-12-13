@@ -12,7 +12,7 @@ function BusinessMark({ business, size = 'md' }) {
     <span
       className={cn(
         'grid shrink-0 place-items-center font-bold text-white',
-        size === 'md' ? 'size-7 rounded-md text-[11px]' : 'size-5 rounded text-[9px]',
+        size === 'md' ? 'size-8 rounded-[10px] text-[11px]' : 'size-5 rounded-md text-[9px]',
       )}
       style={{ background: business.color }}
       aria-hidden="true"
@@ -30,7 +30,7 @@ export function BusinessSwitcher({ business, compact = false }) {
   return (
     <Menu
       align="left"
-      width="w-64"
+      width={compact ? 'w-64' : 'w-full'}
       label="Switch business"
       trigger={({ buttonProps }) => (
         <button
@@ -38,7 +38,7 @@ export function BusinessSwitcher({ business, compact = false }) {
           {...buttonProps}
           aria-label={`Current business: ${business.name}. Switch business`}
           className={cn(
-            'flex w-full cursor-pointer items-center gap-2.5 rounded-ui border border-line bg-surface p-1.5 text-left transition-colors hover:bg-surface-2',
+            'flex w-full cursor-pointer items-center gap-2.5 rounded-ui border border-side-line bg-side-hover p-2 text-left text-side-fg transition-colors hover:bg-white/10',
             compact && 'justify-center border-transparent',
           )}
         >
@@ -46,10 +46,12 @@ export function BusinessSwitcher({ business, compact = false }) {
           {!compact && (
             <>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">{business.name}</span>
-                <span className="block text-[11px] text-muted">{ROLE_LABELS[business.role]}</span>
+                <span className="block truncate text-[13px] font-semibold">{business.name}</span>
+                <span className="block text-[11px] text-side-muted">
+                  {ROLE_LABELS[business.role]}
+                </span>
               </span>
-              <ChevronsUpDown className="size-4 text-muted" aria-hidden="true" />
+              <ChevronsUpDown className="size-4 text-side-muted" aria-hidden="true" />
             </>
           )}
         </button>

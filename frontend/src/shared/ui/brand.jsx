@@ -5,8 +5,8 @@ import { cn } from '../lib/cn.js';
 export function NexLogo({ markOnly = false, className }) {
   return (
     <span className={cn('flex items-center gap-2.5', className)}>
-      <svg viewBox="0 0 32 32" className="size-7 shrink-0" aria-hidden="true">
-        <rect width="32" height="32" rx="8" fill="var(--c-primary)" />
+      <svg viewBox="0 0 32 32" className="size-8 shrink-0" aria-hidden="true">
+        <rect width="32" height="32" rx="10" fill="var(--c-primary)" />
         <path
           d="M9 22V10l14 12V10"
           stroke="#fff"
@@ -15,12 +15,12 @@ export function NexLogo({ markOnly = false, className }) {
           strokeLinejoin="round"
           fill="none"
         />
-        <circle cx="23" cy="10" r="2.2" fill="#fff" opacity=".55" />
+        <circle cx="23" cy="10" r="2.6" fill="#d2ff57" />
       </svg>
       {markOnly ? (
         <span className="sr-only">NexOps AI</span>
       ) : (
-        <span className="text-[15px] font-semibold tracking-tight">
+        <span className="text-[17px] font-bold tracking-tight">
           NexOps <span className="text-primary">AI</span>
         </span>
       )}

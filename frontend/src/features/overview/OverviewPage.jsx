@@ -116,6 +116,7 @@ function Figures({ business, role, overview }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       <Stat
+        highlight
         label="Active team members"
         icon={<UsersRound />}
         value={formatNumber(overview.counts.activeMembers)}

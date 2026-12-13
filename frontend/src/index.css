@@ -3,66 +3,82 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * NexOps design tokens, taken from the Figma Make reference (design-reference/src/index.css).
- * Raw values live in CSS variables so light and dark themes swap in one place.
+ * NexOps design tokens. Palette and type follow the 2026 refresh (violet, lime, lilac, ink;
+ * Manrope). Raw values live in CSS variables so light and dark themes swap in one place.
  */
 :root {
-  --c-bg: #f8fafc;
+  --c-bg: #f1eff9;
   --c-surface: #ffffff;
-  --c-surface-2: #f1f5f9;
-  --c-surface-3: #e8edf3;
-  --c-fg: #0f172a;
-  --c-muted: #64748b;
-  /* Accessibility deviation from the design: subtle/success/warning/danger are darkened
-     so small text meets WCAG AA (4.5:1) on white. See docs/DESIGN.md. */
-  --c-subtle: #67768c;
-  --c-border: #e2e8f0;
-  --c-border-strong: #cbd5e1;
-  --c-primary: #5b5fef;
-  --c-primary-hover: #484bd4;
-  --c-primary-subtle: #eef0ff;
+  --c-surface-2: #f5f3fc;
+  --c-surface-3: #ebe7f8;
+  --c-fg: #121410;
+  --c-muted: #626173;
+  /* Small text keeps WCAG AA (4.5:1) on white. See docs/DESIGN.md. */
+  --c-subtle: #6c6a80;
+  --c-border: #e9e6f3;
+  --c-border-strong: #d6d1e8;
+  --c-primary: #6f3ffd;
+  --c-primary-hover: #5a2be6;
+  --c-primary-subtle: #efe9ff;
   --c-primary-fg: #ffffff;
+  --c-accent: #d2ff57;
+  --c-accent-hover: #c3f23f;
+  --c-accent-fg: #121410;
+  --c-lilac: #d295fe;
+  --c-ink: #121410;
   --c-success: #15803d;
-  --c-success-subtle: #ecfdf3;
+  --c-success-subtle: #ecfbe7;
   --c-warning: #b45309;
-  --c-warning-subtle: #fffbeb;
+  --c-warning-subtle: #fff8e6;
   --c-danger: #dc2626;
-  --c-danger-subtle: #fef2f2;
+  --c-danger-subtle: #fff0f0;
   --c-info: #2563eb;
-  --c-info-subtle: #eff6ff;
-  --c-overlay: rgb(15 23 42 / 0.36);
-  --shadow-pop: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -6px rgb(15 23 42 / 0.12);
+  --c-info-subtle: #eef4ff;
+  --c-overlay: rgb(18 20 16 / 0.4);
+  --shadow-card: 0 1px 2px rgb(41 24 102 / 0.04), 0 12px 32px -18px rgb(41 24 102 / 0.18);
+  --shadow-pop: 0 1px 2px rgb(41 24 102 / 0.05), 0 16px 40px -12px rgb(41 24 102 / 0.22);
+  /* Sidebar is dark in both themes, like the reference. */
+  --c-side-bg: #121410;
+  --c-side-fg: #f4f2fb;
+  --c-side-muted: #9c9aa8;
+  --c-side-hover: rgb(255 255 255 / 0.06);
+  --c-side-line: rgb(255 255 255 / 0.08);
   color-scheme: light;
 }
 
 .dark {
-  --c-bg: #0b0f17;
-  --c-surface: #111723;
-  --c-surface-2: #182030;
-  --c-surface-3: #1f293b;
-  --c-fg: #e7ecf3;
-  --c-muted: #8b97aa;
-  --c-subtle: #7a879b;
-  --c-border: #222c3d;
-  --c-border-strong: #324057;
-  --c-primary: #7376f5;
-  --c-primary-hover: #8a8df7;
-  --c-primary-subtle: #1d2046;
-  --c-success: #22c55e;
-  --c-success-subtle: #0f2a1b;
-  --c-warning: #f59e0b;
-  --c-warning-subtle: #2b2110;
+  --c-bg: #0d0e0c;
+  --c-surface: #17181a;
+  --c-surface-2: #1f2023;
+  --c-surface-3: #28292d;
+  --c-fg: #f2f0f8;
+  --c-muted: #a3a1b2;
+  --c-subtle: #8e8c9d;
+  --c-border: #26272b;
+  --c-border-strong: #36373d;
+  --c-primary: #8f69ff;
+  --c-primary-hover: #a385ff;
+  --c-primary-subtle: #241c42;
+  --c-accent: #d2ff57;
+  --c-accent-hover: #ddff7f;
+  --c-success: #4ade80;
+  --c-success-subtle: #12261a;
+  --c-warning: #fbbf24;
+  --c-warning-subtle: #2b2210;
   --c-danger: #f87171;
   --c-danger-subtle: #2e1517;
   --c-info: #60a5fa;
   --c-info-subtle: #10213b;
-  --c-overlay: rgb(2 6 12 / 0.6);
-  --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  --c-overlay: rgb(0 0 0 / 0.6);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -10px rgb(0 0 0 / 0.7);
+  --c-side-bg: #141513;
+  --c-side-line: rgb(255 255 255 / 0.06);
   color-scheme: dark;
 }
 
 @theme inline {
-  --font-sans: 'Inter Variable', 'Hind Siliguri', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Manrope Variable', 'Hind Siliguri', ui-sans-serif, system-ui, sans-serif;
   --color-bg: var(--c-bg);
   --color-surface: var(--c-surface);
   --color-surface-2: var(--c-surface-2);
@@ -85,12 +101,23 @@
   --color-info: var(--c-info);
   --color-info-subtle: var(--c-info-subtle);
   --color-overlay: var(--c-overlay);
+  --color-accent: var(--c-accent);
+  --color-accent-hover: var(--c-accent-hover);
+  --color-accent-fg: var(--c-accent-fg);
+  --color-lilac: var(--c-lilac);
+  --color-ink: var(--c-ink);
+  --color-side: var(--c-side-bg);
+  --color-side-fg: var(--c-side-fg);
+  --color-side-muted: var(--c-side-muted);
+  --color-side-hover: var(--c-side-hover);
+  --color-side-line: var(--c-side-line);
+  --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
-  --radius-ui: 8px;
-  --radius-card: 12px;
-  --text-display: 1.75rem;
-  --text-display--line-height: 2.125rem;
-  --text-display--letter-spacing: -0.02em;
+  --radius-ui: 12px;
+  --radius-card: 20px;
+  --text-display: 2rem;
+  --text-display--line-height: 2.5rem;
+  --text-display--letter-spacing: -0.03em;
   --text-title: 1.25rem;
   --text-title--line-height: 1.75rem;
   --text-title--letter-spacing: -0.015em;
@@ -158,7 +185,27 @@
     font-family: var(--font-sans);
     font-size: 14px;
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: 'cv11', 'ss01';
+  }
+  body::before {
+    /* Soft violet/lilac wash behind the app, as in the reference shots. */
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(60rem 30rem at 85% -10%, rgb(210 149 254 / 0.22), transparent 70%),
+      radial-gradient(50rem 30rem at 10% 110%, rgb(111 63 253 / 0.1), transparent 70%);
+  }
+  .dark body::before {
+    background:
+      radial-gradient(60rem 30rem at 85% -10%, rgb(111 63 253 / 0.16), transparent 70%),
+      radial-gradient(50rem 30rem at 10% 110%, rgb(210 255 87 / 0.04), transparent 70%);
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
   }
   ::selection {
     background: var(--c-primary-subtle);

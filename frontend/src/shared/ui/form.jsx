@@ -3,7 +3,7 @@ import { useId } from 'react';
 import { cn } from '../lib/cn.js';
 
 const control =
-  'h-9 w-full rounded-ui border border-line bg-surface px-3 text-[13px] text-fg placeholder:text-subtle transition-[border,box-shadow] outline-none focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-60';
+  'h-10 w-full rounded-ui border border-line bg-surface-2 px-3.5 text-[13.5px] text-fg placeholder:text-subtle transition-[border,box-shadow,background] outline-none hover:border-line-strong focus:border-primary focus:bg-surface focus:ring-4 focus:ring-primary/12 disabled:cursor-not-allowed disabled:opacity-60';
 
 export function Input({ className, invalid = false, ...rest }) {
   return (
@@ -91,14 +91,14 @@ export function Toggle({ checked, onChange, label, disabled = false }) {
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        'relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50',
         checked ? 'bg-primary' : 'bg-line-strong',
       )}
     >
       <span
         className={cn(
-          'absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow-sm transition-transform',
-          checked && 'translate-x-4',
+          'absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow-sm transition-transform',
+          checked && 'translate-x-5',
         )}
         aria-hidden="true"
       />
@@ -110,7 +110,7 @@ export function SearchInput({ value, onChange, label, placeholder, className }) 
   return (
     <div className={cn('relative', className)}>
       <Search
-        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-subtle"
+        className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle"
         aria-hidden="true"
       />
       <Input
@@ -119,7 +119,7 @@ export function SearchInput({ value, onChange, label, placeholder, className }) 
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-label={label ?? placeholder}
-        className="pl-8"
+        className="rounded-full pl-10"
       />
     </div>
   );

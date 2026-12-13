@@ -107,7 +107,9 @@ function MessageBubble({ message }) {
       <p
         className={cn(
           'max-w-[82%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm leading-relaxed',
-          outgoing ? 'rounded-br-md bg-primary text-primary-fg' : 'rounded-bl-md bg-surface-2',
+          outgoing
+            ? 'rounded-br-md bg-primary text-primary-fg shadow-[0_8px_20px_-12px_rgb(111_63_253/0.8)]'
+            : 'rounded-bl-md border border-line/70 bg-surface shadow-card',
         )}
       >
         {message.text}
@@ -395,7 +397,7 @@ export default function InboxPage() {
 
   return (
     <div className="flex h-full min-h-[520px] flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 md:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-1 pb-4 md:px-8">
         <div className="flex items-center gap-2">
           <MessengerMark className="size-5" />
           <div>
@@ -453,10 +455,10 @@ export default function InboxPage() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 gap-3 px-3 pb-3 md:px-8 md:pb-6">
         <aside
           className={cn(
-            'flex w-full shrink-0 flex-col border-r border-line bg-surface md:w-[320px]',
+            'flex w-full shrink-0 flex-col overflow-hidden rounded-card border border-line/70 bg-surface shadow-card md:w-[340px] dark:border-line',
             selected && 'hidden md:flex',
           )}
           aria-label="Conversation list"
@@ -501,7 +503,7 @@ export default function InboxPage() {
                     aria-current={conversation.id === selectedId || undefined}
                     className={cn(
                       'flex w-full items-start gap-3 rounded-ui px-3 py-3 text-left hover:bg-surface-2',
-                      conversation.id === selectedId && 'bg-primary-subtle',
+                      conversation.id === selectedId && 'bg-primary-subtle ring-1 ring-primary/20',
                     )}
                   >
                     <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-subtle text-sm font-semibold text-primary">
@@ -554,7 +556,10 @@ export default function InboxPage() {
 
         <section
           aria-label="Conversation"
-          className={cn('min-w-0 flex-1 flex-col bg-bg', selected ? 'flex' : 'hidden md:flex')}
+          className={cn(
+            'min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line/70 bg-gradient-to-b from-primary-subtle/60 to-surface-2 shadow-card dark:border-line',
+            selected ? 'flex' : 'hidden md:flex',
+          )}
         >
           {!selected ? (
             <div className="grid h-full place-items-center">
@@ -679,7 +684,7 @@ export default function InboxPage() {
                     unknownDeliveryNeedsReview
                   }
                   placeholder="Write a reply…"
-                  className="w-full resize-y rounded-ui border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                  className="w-full resize-y rounded-ui border border-line bg-surface px-3.5 py-2.5 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/12 disabled:opacity-60"
                 />
                 <div className="mt-2 flex items-center justify-between gap-3">
                   <span className="text-[11px] text-muted">

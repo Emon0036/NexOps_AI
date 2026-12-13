@@ -119,23 +119,25 @@ export function BusinessLayout() {
         <aside
           aria-label="Sidebar"
           className={cn(
-            'hidden shrink-0 border-r border-line bg-bg transition-[width] duration-200 lg:block',
-            collapsed ? 'w-[60px]' : 'w-[248px]',
+            'hidden shrink-0 py-3 pl-3 transition-[width] duration-200 lg:block',
+            collapsed ? 'w-[84px]' : 'w-[272px]',
           )}
         >
-          <SidebarContent
-            business={business}
-            badges={badges}
-            compact={collapsed}
-            onCollapse={() => setCollapsed(true)}
-          />
+          <div className="h-full overflow-hidden rounded-[24px] shadow-[0_20px_50px_-24px_rgb(18_20_16/0.6)] dark:ring-1 dark:ring-white/8">
+            <SidebarContent
+              business={business}
+              badges={badges}
+              compact={collapsed}
+              onCollapse={() => setCollapsed(true)}
+            />
+          </div>
         </aside>
         <Drawer
           open={mobileNavOpen}
           onClose={() => setMobileNavOpen(false)}
           title="Navigation"
           side="left"
-          className="max-w-[280px] bg-bg lg:hidden"
+          className="max-w-[280px] bg-side lg:hidden"
         >
           <SidebarContent
             business={business}
@@ -176,7 +178,7 @@ export function BusinessLayout() {
               ) : (
                 <div
                   key={`${business.id}:${section}`}
-                  className="mx-auto w-full max-w-[1400px] animate-rise px-4 py-6 md:px-8 md:py-7"
+                  className="mx-auto w-full max-w-[1400px] animate-rise px-4 pt-2 pb-8 md:px-8"
                 >
                   <Outlet />
                 </div>

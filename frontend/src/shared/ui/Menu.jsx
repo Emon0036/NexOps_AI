@@ -89,7 +89,7 @@ export function Menu({ trigger, children, align = 'right', width = 'w-56', label
           aria-label={label}
           onKeyDown={onMenuKeyDown}
           className={cn(
-            'absolute top-full z-40 mt-1.5 animate-pop-in rounded-card border border-line bg-surface p-1 shadow-pop',
+            'absolute top-full z-40 mt-1.5 animate-pop-in rounded-[16px] border border-line bg-surface p-1.5 text-fg shadow-pop',
             width,
             align === 'right' ? 'right-0' : 'left-0',
           )}
@@ -110,7 +110,7 @@ export function MenuItem({ icon, children, onClick, danger = false, active = fal
       aria-current={active || undefined}
       onClick={onClick}
       className={cn(
-        'flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors outline-none focus-visible:bg-surface-2 focus-visible:outline-none [&_svg]:size-4 [&_svg]:shrink-0',
+        'flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors outline-none focus-visible:bg-surface-2 focus-visible:outline-none [&_svg]:size-4 [&_svg]:shrink-0',
         danger ? 'text-danger hover:bg-danger-subtle' : 'hover:bg-surface-2',
         active && 'bg-surface-2',
       )}

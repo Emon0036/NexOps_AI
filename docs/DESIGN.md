@@ -8,7 +8,7 @@ The UI follows the Figma Make export in `design-reference/` (TypeScript, Tailwin
 
 | Design element                                                                                    | Implementation                                              |
 | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Color tokens (light + dark), radius 8/12 px, shadows, Inter, Hind Siliguri for Bangla             | `frontend/src/index.css` (`@theme`)                         |
+| Color tokens (light + dark), radius 12/20 px, shadows, Manrope, Hind Siliguri for Bangla          | `frontend/src/index.css` (`@theme`)                         |
 | Button, Badge, Card, PageHeader, Field/Input/Select/Textarea, Toggle, SearchInput                 | `frontend/src/shared/ui/`                                   |
 | Tabs, Segmented, Modal, Drawer, Menu, Toast, Avatar, ProductThumb, Stat, Sparkline                | `frontend/src/shared/ui/`                                   |
 | Sidebar (grouped nav, badges, collapse), Topbar (breadcrumbs, Ask AI, theme, account)             | `frontend/src/layouts/`                                     |
@@ -17,6 +17,10 @@ The UI follows the Figma Make export in `design-reference/` (TypeScript, Tailwin
 | Inbox: conversation list + filters, chat pane, AI reply suggestion, customer panel                | `features/inbox/InboxPage.jsx`                              |
 | Auth                                                                                              | Facebook login button and simulated forms                   | Email and password registration and login. Social login and password recovery are deferred. |
 | Orders, Products, Customers, Payments (→ Finance), Team, Integrations, Settings, Assistant (→ AI) | `features/<section>/`                                       |
+
+## 2026 visual refresh
+
+Palette: violet `#6F3FFD` (primary), lime `#D2FF57` (accent, backgrounds only: it fails contrast as text on white), lilac `#D295FE` (glows, gradients), ink `#121410` (sidebar, dark buttons) on a lavender page background. Type: Manrope. The sidebar is a dark floating panel in both themes, with a lime pill for the active item. Buttons, tabs and badges are pills; cards are 20 px with a soft violet shadow. `Stat` has a `highlight` variant (violet gradient) for one hero figure per row, and `Button` gains `accent` and `dark` variants.
 
 ## Scope decisions (approved by the user)
 

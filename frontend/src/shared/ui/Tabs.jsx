@@ -22,7 +22,7 @@ function useRovingKeys(options, value, onChange) {
 }
 
 /**
- * Underlined tabs. Each option: { value, label, count? }.
+ * Pill tabs (chips). Each option: { value, label, count? }.
  * Tabs filter the content below them, so `controls` should name that region's id.
  */
 export function Tabs({ value, onChange, options, label, controls, className }) {
@@ -33,7 +33,7 @@ export function Tabs({ value, onChange, options, label, controls, className }) {
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={cn('flex gap-5 overflow-x-auto border-b border-line', className)}
+      className={cn('flex gap-2 overflow-x-auto pb-1', className)}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -47,8 +47,10 @@ export function Tabs({ value, onChange, options, label, controls, className }) {
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(option.value)}
             className={cn(
-              '-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 pt-1 pb-2.5 text-[13px] font-medium whitespace-nowrap transition-colors',
-              selected ? 'border-primary text-fg' : 'border-transparent text-muted hover:text-fg',
+              'flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-[13px] font-medium whitespace-nowrap transition-colors',
+              selected
+                ? 'border-primary bg-primary text-white shadow-[0_6px_16px_-8px_rgb(111_63_253/0.7)]'
+                : 'border-line bg-surface text-muted hover:border-line-strong hover:text-fg',
             )}
           >
             {option.label}
@@ -56,7 +58,7 @@ export function Tabs({ value, onChange, options, label, controls, className }) {
               <span
                 className={cn(
                   'tabular rounded-full px-1.5 text-[11px]',
-                  selected ? 'bg-primary-subtle text-primary' : 'bg-surface-2 text-muted',
+                  selected ? 'bg-white/20 text-white' : 'bg-surface-2 text-muted',
                 )}
               >
                 {option.count}
@@ -78,7 +80,7 @@ export function Segmented({ value, onChange, options, label, size = 'md', classN
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={cn('inline-flex rounded-ui bg-surface-2 p-0.5', className)}
+      className={cn('inline-flex rounded-full border border-line bg-surface-2 p-1', className)}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -91,10 +93,10 @@ export function Segmented({ value, onChange, options, label, size = 'md', classN
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(option.value)}
             className={cn(
-              'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[6px] font-medium whitespace-nowrap transition-colors [&_svg]:size-3.5',
+              'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors [&_svg]:size-3.5',
               size === 'sm' ? 'h-7 px-2.5 text-xs' : 'h-8 px-3 text-[13px]',
               selected
-                ? 'bg-surface text-fg shadow-[0_1px_2px_rgb(15_23_42/0.08)] dark:bg-surface-3'
+                ? 'bg-surface text-fg shadow-[0_1px_3px_rgb(41_24_102/0.12)] dark:bg-surface-3'
                 : 'text-muted hover:text-fg',
             )}
           >

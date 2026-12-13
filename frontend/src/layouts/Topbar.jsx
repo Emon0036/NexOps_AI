@@ -20,7 +20,7 @@ function Breadcrumbs({ business, section }) {
   const item = findNavItem(section);
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">
-      <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
+      <ol className="flex min-w-0 items-center gap-1.5 text-[13.5px]">
         <li className="hidden min-w-0 sm:block">
           <Link to={businessPath(business.id)} className="truncate text-muted hover:text-fg">
             {business.name}
@@ -35,7 +35,7 @@ function Breadcrumbs({ business, section }) {
             <li className="hidden text-muted sm:block" aria-hidden="true">
               /
             </li>
-            <li className="truncate font-medium" aria-current="page">
+            <li className="truncate font-semibold" aria-current="page">
               {item.label}
             </li>
           </>
@@ -59,7 +59,7 @@ function AccountMenu({ business }) {
           className="cursor-pointer rounded-full"
           aria-label="Account menu"
         >
-          <Avatar name={name} size="sm" />
+          <Avatar name={name} size="lg" className="ring-2 ring-surface" />
         </button>
       )}
     >
@@ -117,11 +117,11 @@ export function Topbar({
   onToggleTheme,
 }) {
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur-md md:px-6">
+    <header className="sticky top-0 z-30 flex h-[72px] shrink-0 items-center gap-2.5 px-4 md:px-8">
       <Button
         variant="ghost"
-        size="icon-sm"
-        className="lg:hidden"
+        size="icon"
+        className="rounded-full border border-line bg-surface text-fg shadow-[0_1px_2px_rgb(41_24_102/0.06)] hover:bg-surface-2 lg:hidden"
         aria-label="Open navigation"
         onClick={onOpenMobileNav}
       >
@@ -130,8 +130,8 @@ export function Topbar({
       {collapsed && (
         <Button
           variant="ghost"
-          size="icon-sm"
-          className="hidden lg:inline-flex"
+          size="icon"
+          className="hidden rounded-full border border-line bg-surface text-fg shadow-[0_1px_2px_rgb(41_24_102/0.06)] hover:bg-surface-2 lg:inline-flex"
           aria-label="Expand sidebar"
           onClick={onExpand}
         >
@@ -143,15 +143,18 @@ export function Topbar({
       {canOpen(business.role, 'ai') && (
         <Link
           to={businessPath(business.id, 'ai')}
-          className="hidden h-8 items-center gap-1.5 rounded-ui bg-primary-subtle px-2.5 text-[13px] font-medium text-primary hover:brightness-95 sm:inline-flex"
+          className="hidden h-10 items-center gap-2 rounded-full bg-ink pr-4 pl-1.5 text-[13px] font-semibold text-white transition-colors hover:bg-ink/85 sm:inline-flex dark:bg-white dark:text-ink dark:hover:bg-white/85"
         >
-          <Sparkles className="size-4" aria-hidden="true" />
+          <span className="grid size-7 place-items-center rounded-full bg-accent text-ink">
+            <Sparkles className="size-3.5" aria-hidden="true" />
+          </span>
           Ask AI
         </Link>
       )}
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon"
+        className="rounded-full border border-line bg-surface text-fg shadow-[0_1px_2px_rgb(41_24_102/0.06)] hover:bg-surface-2"
         aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
         onClick={onToggleTheme}
       >
