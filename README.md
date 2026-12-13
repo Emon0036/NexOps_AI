@@ -1,74 +1,11 @@
-# NexOps AI
+# NexOps_AI - testing branch
 
-Multi-tenant business management SaaS, built as a modular monolith: a React/Vite frontend and a Node.js/Express API in one npm-workspaces repository.
+This branch contains only the testing files of NexOps_AI:
 
-> **Features:** accounts and secure sessions, multiple businesses with team roles, products, inventory with stock alerts, customers, orders, finance and analytics, a Facebook Messenger unified inbox with live updates, and AI reply suggestions, auto-pilot and an inventory assistant.
+- backend/tests/ - backend unit/API tests (134) and real-MySQL integration tests in backend/tests/db/ (158)
+- frontend/src/**/*.test.{js,jsx} - frontend component tests (110), with support in frontend/src/test/
+- tests/e2e/ - Playwright end-to-end tests (84)
+- Test configs: backend/vitest.config.js, backend/vitest.db.config.js, frontend/vite.config.js, playwright.config.js
+- CI: .github/workflows/ci.yml
 
-## Requirements
-
-- Node.js **24 LTS or newer** (developed and verified on 26; see `.nvmrc`)
-- npm 10+ (ships with Node)
-- Git
-
-## Setup
-
-```bash
-npm install
-cp backend/.env.example backend/.env     # Windows PowerShell: Copy-Item backend/.env.example backend/.env
-```
-
-Edit `backend/.env` in your editor. It is git-ignored. Fill in `DB_*`, `TEST_DB_*` (see [docs/DATABASE.md](docs/DATABASE.md)) and two random secrets, `JWT_ACCESS_SECRET` and `CSRF_SECRET` (the file explains how to generate them), then run `npm run db:migrate`. Never paste secrets into chat, issues or shell commands that are saved in history.
-
-## Commands (run from the repository root)
-
-| Command                 | What it does                                                                                                                 |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`           | Starts backend (http://localhost:4000) and frontend (http://localhost:5173) together. Ctrl+C stops both.                     |
-| `npm run dev:backend`   | Backend only, restarts on changes in `backend/src`.                                                                          |
-| `npm run dev:frontend`  | Frontend only; `/api` requests are proxied to the backend.                                                                   |
-| `npm run lint`          | ESLint plus a Prettier formatting check.                                                                                     |
-| `npm run lint:fix`      | Auto-fixes lint and formatting issues.                                                                                       |
-| `npm test`              | Backend (Vitest + Supertest) and frontend (Vitest + Testing Library) tests.                                                  |
-| `npm run test:db`       | SQL integration tests against the isolated local MySQL test database (`TEST_DB_*`). Fails if it is not configured.           |
-| `npm run db:migrate`    | Applies pending migrations to `DB_*`. `-- --status` only lists them; `-- --allow-remote` is required for a non-local host.   |
-| `npm run build`         | Production build of the frontend into `frontend/dist`.                                                                       |
-| `npm run test:e2e`      | Playwright tests. Resets and migrates the `TEST_DB_*` database, then starts both servers. Do not run it alongside `test:db`. |
-| `npm run start:backend` | Runs the backend without file watching.                                                                                      |
-
-Playwright needs a browser the first time: `npx playwright install chromium`. If an application-control policy blocks the downloaded browser (as on the current development machine), run the suite against installed Microsoft Edge instead: `PLAYWRIGHT_CHANNEL=msedge npm run test:e2e` (PowerShell: `$env:PLAYWRIGHT_CHANNEL='msedge'; npm run test:e2e`). The UI tests save screenshots to `screenshots/phase-04/` (git-ignored).
-
-Open http://localhost:5173 after `npm run dev` and create an account. Create a business or accept a pending invitation on Your businesses. Switch workspaces from the sidebar. Operational modules awaiting implementation show labelled sample data.
-
-## Repository layout
-
-```
-backend/              Express API (ESM)
-  src/app.js          App factory (no port opened; imported by tests)
-  src/server.js       Process entry: env loading, listen, graceful shutdown
-  src/config/         Environment validation (Zod)
-  src/middleware/     Request context, security, error handling
-  src/modules/        Feature modules (health, auth, audit)
-  src/routing/        Route registry (public allowlist, access levels)
-  src/shared/         Errors, logger, security helpers
-  tests/              Vitest + Supertest tests
-frontend/             React + Vite app
-  src/app/            Router, route states, navigation, role permissions (UX only)
-  src/layouts/        Auth layout and business shell (sidebar, topbar, switcher)
-  src/features/       One folder per page
-  src/shared/         Reusable UI components and helpers
-  src/preview/        Sample data for the preview (single fixture module)
-  src/lib/            Single API client
-design-reference/     Figma Make export used as the UI reference (not built)
-database/migrations/  SQL migrations (from Phase 02)
-tests/e2e/            Playwright end-to-end tests
-scripts/dev.mjs       Runs both dev servers together
-docs/                 Architecture, API, security, phases and progress
-```
-
-## Documentation
-
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): structure and conventions
-- [docs/DESIGN.md](docs/DESIGN.md): design reference, tokens and deviations
-- [docs/DATABASE.md](docs/DATABASE.md): schema, migrations, test database and Workbench setup
-- [docs/API.md](docs/API.md): route contract and error envelope
-- [docs/SECURITY.md](docs/SECURITY.md): security controls and credential handling
+Total: 486 tests. The application code lives on the main branch; the tests import it from there, so they run from main / CI, not from this branch alone.
