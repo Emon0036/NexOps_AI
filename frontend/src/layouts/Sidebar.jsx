@@ -91,7 +91,7 @@ export function SidebarContent({ business, badges, compact = false, onCollapse, 
                           'group relative flex h-10 w-full items-center gap-3 rounded-ui px-3 text-[13.5px] transition-colors',
                           compact && 'justify-center px-0',
                           isActive
-                            ? 'bg-accent font-semibold text-accent-fg shadow-[0_8px_20px_-10px_rgb(210_255_87/0.7)]'
+                            ? 'bg-accent font-semibold text-accent-fg shadow-side-active'
                             : 'text-side-muted hover:bg-side-hover hover:text-side-fg',
                         )
                       }

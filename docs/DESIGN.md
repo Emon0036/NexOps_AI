@@ -20,7 +20,7 @@ The UI follows the Figma Make export in `design-reference/` (TypeScript, Tailwin
 
 ## 2026 visual refresh
 
-Palette: violet `#6F3FFD` (primary), lime `#D2FF57` (accent, backgrounds only: it fails contrast as text on white), lilac `#D295FE` (glows, gradients), ink `#121410` (sidebar, dark buttons) on a lavender page background. Type: Manrope. The sidebar is a dark floating panel in both themes, with a lime pill for the active item. Buttons, tabs and badges are pills; cards are 20 px with a soft violet shadow. `Stat` has a `highlight` variant (violet gradient) for one hero figure per row, and `Button` gains `accent` and `dark` variants.
+Palette: violet `#6F3FFD` (primary), lime `#D2FF57` (accent, backgrounds only: it fails contrast as text on white), lilac `#D295FE` (glows, gradients), ink `#121410` (dark sidebar, dark buttons) on a lavender page background. Type: Manrope. The sidebar is a floating panel that follows the theme (white in light, ink in dark), with a lime pill for the active item. Buttons, tabs and badges are pills; cards are 20 px with a soft violet shadow. `Stat` has a `highlight` variant (violet gradient) for one hero figure per row, and `Button` gains `accent` and `dark` variants.
 
 ## Scope decisions (approved by the user)
 

@@ -38,7 +38,7 @@ export function BusinessSwitcher({ business, compact = false }) {
           {...buttonProps}
           aria-label={`Current business: ${business.name}. Switch business`}
           className={cn(
-            'flex w-full cursor-pointer items-center gap-2.5 rounded-ui border border-side-line bg-side-hover p-2 text-left text-side-fg transition-colors hover:bg-white/10',
+            'flex w-full cursor-pointer items-center gap-2.5 rounded-ui border border-side-line bg-side-hover p-2 text-left text-side-fg transition-colors hover:bg-side-hover-strong',
             compact && 'justify-center border-transparent',
           )}
         >

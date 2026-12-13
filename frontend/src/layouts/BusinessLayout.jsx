@@ -123,7 +123,7 @@ export function BusinessLayout() {
             collapsed ? 'w-[84px]' : 'w-[272px]',
           )}
         >
-          <div className="h-full overflow-hidden rounded-[24px] shadow-[0_20px_50px_-24px_rgb(18_20_16/0.6)] dark:ring-1 dark:ring-white/8">
+          <div className="h-full overflow-hidden rounded-[24px] shadow-side">
             <SidebarContent
               business={business}
               badges={badges}

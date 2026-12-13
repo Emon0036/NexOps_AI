@@ -37,12 +37,15 @@
   --c-overlay: rgb(18 20 16 / 0.4);
   --shadow-card: 0 1px 2px rgb(41 24 102 / 0.04), 0 12px 32px -18px rgb(41 24 102 / 0.18);
   --shadow-pop: 0 1px 2px rgb(41 24 102 / 0.05), 0 16px 40px -12px rgb(41 24 102 / 0.22);
-  /* Sidebar is dark in both themes, like the reference. */
-  --c-side-bg: #121410;
-  --c-side-fg: #f4f2fb;
-  --c-side-muted: #9c9aa8;
-  --c-side-hover: rgb(255 255 255 / 0.06);
-  --c-side-line: rgb(255 255 255 / 0.08);
+  /* Sidebar follows the theme: a white floating panel here, ink in dark. */
+  --c-side-bg: #ffffff;
+  --c-side-fg: #121410;
+  --c-side-muted: #626173;
+  --c-side-hover: rgb(111 63 253 / 0.06);
+  --c-side-hover-strong: rgb(111 63 253 / 0.1);
+  --c-side-line: #e9e6f3;
+  --shadow-side: 0 1px 2px rgb(41 24 102 / 0.05), 0 20px 50px -24px rgb(41 24 102 / 0.28);
+  --shadow-side-active: 0 6px 16px -10px rgb(18 20 16 / 0.35);
   color-scheme: light;
 }
 
@@ -73,7 +76,13 @@
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -10px rgb(0 0 0 / 0.7);
   --c-side-bg: #141513;
+  --c-side-fg: #f4f2fb;
+  --c-side-muted: #9c9aa8;
+  --c-side-hover: rgb(255 255 255 / 0.06);
+  --c-side-hover-strong: rgb(255 255 255 / 0.1);
   --c-side-line: rgb(255 255 255 / 0.06);
+  --shadow-side: 0 20px 50px -24px rgb(18 20 16 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
+  --shadow-side-active: 0 8px 20px -10px rgb(210 255 87 / 0.7);
   color-scheme: dark;
 }
 
@@ -111,6 +120,9 @@
   --color-side-muted: var(--c-side-muted);
   --color-side-hover: var(--c-side-hover);
   --color-side-line: var(--c-side-line);
+  --color-side-hover-strong: var(--c-side-hover-strong);
+  --shadow-side: var(--shadow-side);
+  --shadow-side-active: var(--shadow-side-active);
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
   --radius-ui: 12px;
