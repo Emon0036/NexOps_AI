@@ -1,0 +1,37 @@
+name: Strip testing branch to testing files only
+
+on:
+  push:
+    branches: [testing]
+    paths: [".github/workflows/strip-testing-branch.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  strip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: testing
+          fetch-depth: 0
+      - name: Keep only testing files
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git ls-files -z | while IFS= read -r -d '' f; do
+            case "$f" in
+              backend/tests/*|backend/vitest.config.js|backend/vitest.db.config.js|backend/src/db/testDatabaseGuard.js) ;;
+              frontend/src/test/*|frontend/vite.config.js) ;;
+              frontend/src/*.test.js|frontend/src/*.test.jsx|frontend/src/*/*.test.js|frontend/src/*/*.test.jsx|frontend/src/*/*/*.test.js|frontend/src/*/*/*.test.jsx|frontend/src/*/*/*/*.test.js|frontend/src/*/*/*/*.test.jsx) ;;
+              tests/*|playwright.config.js|.github/workflows/ci.yml) ;;
+              package.json|backend/package.json|frontend/package.json|README.md|TESTING_FILES.md) ;;
+              *) git rm -q -- "$f" ;;
+            esac
+          done
+          printf '%s\n' '# NexOps_AI - testing branch' '' 'This branch contains only the testing files of NexOps_AI:' '' '- backend/tests/ - backend unit/API tests (134) and real-MySQL integration tests in backend/tests/db/ (158)' '- frontend/src/**/*.test.{js,jsx} - frontend component tests (110), with support in frontend/src/test/' '- tests/e2e/ - Playwright end-to-end tests (84)' '- Test configs: backend/vitest.config.js, backend/vitest.db.config.js, frontend/vite.config.js, playwright.config.js' '- CI: .github/workflows/ci.yml' '' 'Total: 486 tests. The application code lives on the main branch; the tests import it from there, so they run from main / CI, not from this branch alone.' > README.md
+          git add README.md
+          git commit -m "tests files" -m "[skip ci]"
+          git push origin HEAD:testing
