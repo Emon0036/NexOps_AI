@@ -114,9 +114,9 @@ function MessageBubble({ message }) {
       </p>
       <span className="mt-1 flex items-center gap-1.5 text-[11px] text-muted">
         <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
-        {outgoing &&
-          message.deliveryStatus === 'accepted' &&
-          '· API accepted; delivery unconfirmed'}
+        {outgoing && message.deliveryStatus === 'accepted' && '· Sent to Facebook'}
+        {outgoing && message.deliveryStatus === 'delivered' && '· Delivered'}
+        {outgoing && message.deliveryStatus === 'read' && '· Seen'}
         {outgoing &&
           message.deliveryStatus === 'unknown' &&
           '· Delivery unknown; do not resend yet'}

@@ -427,7 +427,9 @@ describe('Meta OAuth Page selection', () => {
     const subscribe = calls.find((call) => call.path.endsWith('/subscribed_apps'));
     expect(subscribe.method).toBe('POST');
     expect(subscribe.auth).toBe(`Bearer ${pageToken(page.id)}`);
-    expect(subscribe.params.get('subscribed_fields')).toBe('messages,message_echoes');
+    expect(subscribe.params.get('subscribed_fields')).toBe(
+      'messages,message_echoes,message_deliveries,message_reads',
+    );
 
     const [channels] = await pool.execute(
       `SELECT token_ciphertext, webhook_subscribed_at FROM channels WHERE business_id=? AND external_account_id=?`,

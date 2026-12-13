@@ -133,6 +133,48 @@ describe('Facebook login callback page', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/101/inbox'));
   });
 
+  it('explains what to do when every Page is connected to another business', async () => {
+    mockApi({
+      routes: {
+        'POST /oauth/meta/callback': () => [
+          200,
+          {
+            outcome: 'authorized',
+            businessId: '101',
+            flowId: '78',
+            expiresAt: '2026-12-12T10:10:00.000Z',
+            pages: [
+              { id: '556', name: 'Elsewhere Page', connection: 'other' },
+              { id: '557', name: 'Second Elsewhere Page', connection: 'other' },
+            ],
+          },
+        ],
+      },
+    });
+    renderRoute(`/oauth/meta/callback?code=c&state=${state('e')}`);
+    expect(await screen.findByText('No Page is free to connect')).toBeInTheDocument();
+    expect(screen.getByText(/only one NexOps business/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect Page' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute(
+      'href',
+      '/app/101/integrations',
+    );
+  });
+
+  it('does not show the no-free-Page note when a Page can be chosen', async () => {
+    mockApi({
+      routes: {
+        'POST /oauth/meta/callback': () => [
+          200,
+          { outcome: 'authorized', businessId: '101', flowId: '79', pages: [PAGE] },
+        ],
+      },
+    });
+    renderRoute(`/oauth/meta/callback?code=c&state=${state('f')}`);
+    expect(await screen.findByText('Choose the Page for this business')).toBeInTheDocument();
+    expect(screen.queryByText('No Page is free to connect')).not.toBeInTheDocument();
+  });
+
   it('explains a cancelled login and links back to Integrations', async () => {
     const api = mockApi({
       routes: {

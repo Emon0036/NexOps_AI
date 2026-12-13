@@ -55,6 +55,7 @@ describe('loadMigrations', () => {
       '0012_create_ai_tables',
       '0013_add_ai_autopilot',
       '0014_add_ai_assistant_usage',
+      '0015_add_message_receipts',
     ]);
     for (const migration of migrations) {
       expect(migration.checksum).toMatch(/^[0-9a-f]{64}$/);

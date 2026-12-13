@@ -469,3 +469,155 @@ describe('Messenger contact names from the Meta User Profile API', () => {
     expect(getUserName).not.toHaveBeenCalled();
   });
 });
+
+describe('Messenger delivery and read receipts', () => {
+  const customer = '790000001';
+  let receiptPageA;
+  let receiptPageB;
+
+  beforeAll(async () => {
+    receiptPageA = await seedChannel(businessA, '610000201');
+    receiptPageB = await seedChannel(businessB, '610000202');
+  });
+
+  function receiptPayload(pageId, senderId, kind, watermark, recipientId = pageId) {
+    return {
+      object: 'page',
+      entry: [
+        {
+          id: pageId,
+          time: Date.now(),
+          messaging: [
+            {
+              sender: { id: senderId },
+              recipient: { id: recipientId },
+              ...(kind === 'read' ? { timestamp: watermark } : {}),
+              [kind]: { watermark, ...(kind === 'delivery' ? { mids: ['mid-any'] } : {}) },
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  async function conversationFor(page, businessId, mid) {
+    expect((await signedPost(app, makePayload(page.pageId, customer, mid, 'Hi'))).status).toBe(200);
+    await processMetaWebhookBatch({ db: pool });
+    const [[row]] = await pool.execute(
+      `SELECT c.id FROM conversations c
+         JOIN channel_contacts cc ON cc.business_id=c.business_id AND cc.id=c.contact_id
+        WHERE c.business_id=? AND c.channel_id=? AND cc.external_user_id=?`,
+      [businessId, page.id, customer],
+    );
+    return String(row.id);
+  }
+
+  async function reply(businessId, conversationId, label, status, sentAt) {
+    const [result] = await pool.execute(
+      `INSERT INTO messages
+         (business_id,conversation_id,external_message_id,direction,message_text,sent_at,delivery_status)
+       VALUES (?,?,?,'outbound',?,?,?)`,
+      [businessId, conversationId, `mid-${label}`, label, sentAt, status],
+    );
+    return String(result.insertId);
+  }
+
+  async function statusOf(id) {
+    const [[row]] = await pool.execute('SELECT delivery_status FROM messages WHERE id=?', [id]);
+    return row.delivery_status;
+  }
+
+  it('moves replies forward to delivered then seen, only in the receiving business', async () => {
+    const conversationA = await conversationFor(receiptPageA, businessA, 'mid-receipt-in-a');
+    const conversationB = await conversationFor(receiptPageB, businessB, 'mid-receipt-in-b');
+    const base = Date.now() - 60_000;
+    const before = new Date(base);
+    const after = new Date(base + 30_000);
+    const accepted = await reply(businessA, conversationA, 'r-accepted', 'accepted', before);
+    const later = await reply(businessA, conversationA, 'r-later', 'accepted', after);
+    const pending = await reply(businessA, conversationA, 'r-pending', 'pending', before);
+    const failed = await reply(businessA, conversationA, 'r-failed', 'failed', before);
+    const unknown = await reply(businessA, conversationA, 'r-unknown', 'unknown', before);
+    const otherTenant = await reply(businessB, conversationB, 'r-other', 'accepted', before);
+    const watermark = base + 10_000;
+
+    const emit = vi.fn();
+    const io = { to: vi.fn(() => ({ emit })) };
+    const delivery = receiptPayload(receiptPageA.pageId, customer, 'delivery', watermark);
+    expect((await signedPost(app, delivery)).status).toBe(200);
+    expect((await signedPost(app, delivery)).status).toBe(200);
+    expect(await processMetaWebhookBatch({ db: pool, io })).toMatchObject({
+      claimed: 1,
+      processed: 1,
+    });
+    expect(await statusOf(accepted)).toBe('delivered');
+    expect(await statusOf(later)).toBe('accepted');
+    expect(await statusOf(pending)).toBe('pending');
+    expect(await statusOf(failed)).toBe('failed');
+    expect(await statusOf(unknown)).toBe('unknown');
+    expect(await statusOf(otherTenant)).toBe('accepted');
+    expect(io.to).toHaveBeenCalledWith(`inbox:${businessA}`);
+    expect(emit).toHaveBeenCalledWith('inbox:updated', {
+      businessId: businessA,
+      conversationId: conversationA,
+    });
+
+    const read = receiptPayload(receiptPageA.pageId, customer, 'read', base + 40_000);
+    expect((await signedPost(app, read)).status).toBe(200);
+    await processMetaWebhookBatch({ db: pool });
+    expect(await statusOf(accepted)).toBe('read');
+    expect(await statusOf(later)).toBe('read');
+    expect(await statusOf(pending)).toBe('pending');
+    expect(await statusOf(otherTenant)).toBe('accepted');
+
+    // A late delivery receipt or Page echo never moves a seen reply back.
+    const lateDelivery = receiptPayload(receiptPageA.pageId, customer, 'delivery', base + 41_000);
+    expect((await signedPost(app, lateDelivery)).status).toBe(200);
+    const echo = makePayload(receiptPageA.pageId, customer, 'mid-r-accepted', 'r-accepted', {
+      echo: true,
+    });
+    expect((await signedPost(app, echo)).status).toBe(200);
+    await processMetaWebhookBatch({ db: pool });
+    expect(await statusOf(accepted)).toBe('read');
+
+    const [[queue]] = await pool.execute(
+      `SELECT COUNT(*) AS open_events FROM meta_webhook_events
+        WHERE status IN ('pending','processing','failed')`,
+    );
+    expect(Number(queue.open_events)).toBe(0);
+  });
+
+  it('does not queue receipts for unknown Pages, wrong recipients or malformed watermarks', async () => {
+    const [[{ total: start }]] = await pool.execute(
+      'SELECT COUNT(*) AS total FROM meta_webhook_events',
+    );
+    const ignored = [
+      receiptPayload('619999999', customer, 'delivery', Date.now()),
+      receiptPayload(receiptPageA.pageId, customer, 'read', Date.now(), receiptPageB.pageId),
+      receiptPayload(receiptPageA.pageId, receiptPageA.pageId, 'read', Date.now()),
+      receiptPayload(receiptPageA.pageId, customer, 'delivery', 'soon'),
+      receiptPayload(receiptPageA.pageId, customer, 'read', -5),
+    ];
+    for (const payload of ignored) expect((await signedPost(app, payload)).status).toBe(200);
+    const [[{ total }]] = await pool.execute('SELECT COUNT(*) AS total FROM meta_webhook_events');
+    expect(Number(total)).toBe(Number(start));
+
+    const unsigned = receiptPayload(receiptPageA.pageId, customer, 'read', Date.now());
+    const response = await request(app)
+      .post(api('/webhooks/meta'))
+      .set('Content-Type', 'application/json')
+      .set('X-Hub-Signature-256', `sha256=${'0'.repeat(64)}`)
+      .send(JSON.stringify(unsigned));
+    expect(response.status).toBe(401);
+  });
+
+  it('finishes a receipt with nothing to update without touching other conversations', async () => {
+    const stranger = receiptPayload(receiptPageA.pageId, '799999999', 'read', Date.now());
+    expect((await signedPost(app, stranger)).status).toBe(200);
+    const emit = vi.fn();
+    expect(await processMetaWebhookBatch({ db: pool, io: { to: () => ({ emit }) } })).toMatchObject(
+      { processed: 1, retried: 0 },
+    );
+    expect(emit).not.toHaveBeenCalled();
+  });
+});

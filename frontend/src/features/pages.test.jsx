@@ -182,6 +182,48 @@ describe('business screens', () => {
     ).toBe(true);
   });
 
+  it('shows sent, delivered and seen only as Facebook reported them', async () => {
+    const outbound = (id, deliveryStatus) => ({
+      id,
+      direction: 'outbound',
+      text: `Reply ${id}`,
+      senderName: 'Rafiq Islam',
+      sentAt: '2026-12-01T10:00:00.000Z',
+      deliveryStatus,
+    });
+    mockApi({
+      messenger: {
+        channels: [
+          { id: 'channel-1', pageId: '12345', pageName: 'Test Page', status: 'connected' },
+        ],
+        conversations: [
+          {
+            id: 'conversation-receipts',
+            status: 'open',
+            contactName: 'Test Customer',
+            unreadCount: 0,
+            lastMessageAt: '2026-12-01T10:00:00.000Z',
+            latestText: 'Hi',
+            latestDirection: 'inbound',
+            pageName: 'Test Page',
+          },
+        ],
+        messages: {
+          'conversation-receipts': [
+            outbound('a', 'accepted'),
+            outbound('b', 'delivered'),
+            outbound('c', 'read'),
+          ],
+        },
+      },
+    });
+    renderRoute('/app/101/inbox');
+    expect(await screen.findByText(/Sent to Facebook/)).toBeInTheDocument();
+    expect(screen.getByText(/· Delivered/)).toBeInTheDocument();
+    expect(screen.getByText(/· Seen/)).toBeInTheDocument();
+    expect(screen.queryByText(/check the conversation in meta/i)).not.toBeInTheDocument();
+  });
+
   it('requires an explicit Meta check before another reply after an ambiguous send', async () => {
     const user = userEvent.setup();
     const api = mockApi({

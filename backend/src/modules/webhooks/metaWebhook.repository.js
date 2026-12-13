@@ -27,10 +27,11 @@ export async function enqueueWebhookEvents(db, events) {
     const batchSize = 100;
     for (let offset = 0; offset < events.length; offset += batchSize) {
       const batch = events.slice(offset, offset + batchSize);
-      const rowPlaceholders = batch.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?)').join(',');
+      const rowPlaceholders = batch.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(',');
       const values = batch.flatMap((event) => [
         event.businessId,
         event.channelId,
+        event.kind ?? 'message',
         event.eventKey,
         event.pageId,
         event.contactId,
@@ -41,7 +42,7 @@ export async function enqueueWebhookEvents(db, events) {
       ]);
       const [result] = await conn.execute(
         `INSERT INTO meta_webhook_events
-           (business_id, channel_id, event_key, page_id, contact_external_id,
+           (business_id, channel_id, kind, event_key, page_id, contact_external_id,
             provider_message_id, message_text, occurred_at, is_echo)
          VALUES ${rowPlaceholders}
          ON DUPLICATE KEY UPDATE event_key=VALUES(event_key)`,
@@ -82,7 +83,7 @@ export async function claimWebhookEvents(db, limit, leaseExpiresAt) {
 export async function processWebhookEvent(db, eventId) {
   return withTransaction(db, async (conn) => {
     const [rows] = await conn.execute(
-      `SELECT e.id, e.business_id, e.channel_id, e.contact_external_id,
+      `SELECT e.id, e.business_id, e.channel_id, e.kind, e.contact_external_id,
               e.provider_message_id, e.message_text, e.occurred_at, e.is_echo,
               c.status AS channel_status
          FROM meta_webhook_events e
@@ -101,6 +102,7 @@ export async function processWebhookEvent(db, eventId) {
       );
       return { ignored: true };
     }
+    if (event.kind !== 'message') return applyReceipt(conn, event);
 
     await conn.execute(
       `INSERT INTO channel_contacts
@@ -133,7 +135,8 @@ export async function processWebhookEvent(db, eventId) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE message_text=VALUES(message_text),
          sender_name=COALESCE(sender_name, VALUES(sender_name)), sent_at=VALUES(sent_at),
-         delivery_status=VALUES(delivery_status)`,
+         delivery_status=IF(delivery_status IN ('delivered', 'read'), delivery_status,
+           VALUES(delivery_status))`,
       [
         event.business_id,
         conversationId,
@@ -176,6 +179,52 @@ export async function processWebhookEvent(db, eventId) {
       ignored: false,
     };
   });
+}
+
+const RECEIPT_STATUS = { delivery: 'delivered', read: 'read' };
+const RECEIPT_FROM = { delivery: ['accepted'], read: ['accepted', 'delivered'] };
+
+/**
+ * Moves this customer's Page replies sent at or before Meta's watermark forward to delivered or
+ * read, only within the event's own business and channel. A receipt never moves a status back,
+ * and never touches pending, failed or unknown replies, which Meta did not confirm.
+ */
+async function applyReceipt(conn, event) {
+  const status = RECEIPT_STATUS[event.kind];
+  const from = RECEIPT_FROM[event.kind];
+  const [rows] = await conn.execute(
+    `SELECT m.id, m.conversation_id
+       FROM messages m
+       JOIN conversations c ON c.business_id=m.business_id AND c.id=m.conversation_id
+       JOIN channel_contacts cc
+         ON cc.business_id=c.business_id AND cc.channel_id=c.channel_id AND cc.id=c.contact_id
+      WHERE m.business_id=? AND c.channel_id=? AND cc.external_user_id=?
+        AND m.direction='outbound' AND m.delivery_status IN (${from.map(() => '?').join(',')})
+        AND m.sent_at<=?
+      FOR UPDATE`,
+    [event.business_id, event.channel_id, event.contact_external_id, ...from, event.occurred_at],
+  );
+  if (rows.length > 0) {
+    await conn.execute(
+      `UPDATE messages SET delivery_status=?
+        WHERE business_id=? AND id IN (${rows.map(() => '?').join(',')})`,
+      [status, event.business_id, ...rows.map((row) => row.id)],
+    );
+  }
+  await conn.execute(
+    `UPDATE meta_webhook_events
+        SET status='processed', lease_expires_at=NULL, last_error_code=NULL,
+          processed_at=UTC_TIMESTAMP(3), page_id=NULL, contact_external_id=NULL,
+          provider_message_id=NULL, message_text=NULL
+      WHERE id=?`,
+    [event.id],
+  );
+  return {
+    receipt: true,
+    ignored: false,
+    businessId: String(event.business_id),
+    conversationIds: [...new Set(rows.map((row) => String(row.conversation_id)))],
+  };
 }
 
 async function ensureWebhookConversation(conn, businessId, channelId, contactId, occurredAt) {

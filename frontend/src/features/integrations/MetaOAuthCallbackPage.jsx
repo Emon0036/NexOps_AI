@@ -112,6 +112,17 @@ function PagePicker({ result }) {
           })}
         </ul>
       </fieldset>
+      {selectable.length === 0 && (
+        <div role="status" className="mt-4 rounded-ui border border-line bg-surface-2 p-3">
+          <p className="text-[13px] font-medium">No Page is free to connect</p>
+          <p className="mt-1 text-[13px] text-muted">
+            Each Facebook Page can be connected to only one NexOps business, so its messages reach
+            the right inbox. To use one of these Pages here, an owner of the business it is
+            connected to must disconnect it under Integrations first. Or sign in to Facebook with an
+            account that manages a different Page.
+          </p>
+        </div>
+      )}
       {error && (
         <p role="alert" className="mt-3 text-[13px] text-danger">
           {error.message}

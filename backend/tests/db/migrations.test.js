@@ -94,7 +94,7 @@ describe('repository migrations on a fresh database', () => {
 
   it('are safe to re-run: nothing is applied twice', async () => {
     const rerun = await runMigrations(pool);
-    expect(rerun).toEqual({ applied: [], pending: [], alreadyApplied: 14 });
+    expect(rerun).toEqual({ applied: [], pending: [], alreadyApplied: 15 });
     const status = await runMigrations(pool, { dryRun: true });
     expect(status.pending).toEqual([]);
   });
@@ -102,9 +102,9 @@ describe('repository migrations on a fresh database', () => {
   it('serialize concurrent runs with the migration lock', async () => {
     await resetTestDatabase(pool);
     const [first, second] = await Promise.all([runMigrations(pool), runMigrations(pool)]);
-    expect(first.applied.length + second.applied.length).toBe(14);
+    expect(first.applied.length + second.applied.length).toBe(15);
     const [[{ count }]] = await pool.query('SELECT COUNT(*) AS count FROM schema_migrations');
-    expect(Number(count)).toBe(14);
+    expect(Number(count)).toBe(15);
   });
 
   it('create InnoDB utf8mb4 tables only', async () => {

@@ -7,6 +7,9 @@ import * as repo from './messenger.repository.js';
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'The requested resource was not found.');
 const WINDOW_MS = 24 * 60 * 60 * 1000;
+// Meta stamps messages with its own clock. A customer message that just arrived can carry a time
+// slightly ahead of this server's clock; only a time well in the future is treated as invalid.
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 function messageShape(row) {
   return {
@@ -208,7 +211,8 @@ export async function sendMessage(db, config, membership, actor, conversationId,
     const token = pageToken(conversation, config);
     const lastInbound = await repo.latestInboundAt(conn, membership.businessId, conversationId);
     const lastInboundMs = lastInbound ? new Date(lastInbound).valueOf() : 0;
-    if (!lastInboundMs || Date.now() - lastInboundMs > WINDOW_MS || lastInboundMs > Date.now()) {
+    const inboundAgeMs = Date.now() - lastInboundMs;
+    if (!lastInboundMs || inboundAgeMs > WINDOW_MS || inboundAgeMs < -CLOCK_SKEW_MS) {
       throw new AppError(
         409,
         'MESSAGING_WINDOW_CLOSED',

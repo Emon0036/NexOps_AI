@@ -211,6 +211,39 @@ describe('Messenger inbox API against MySQL', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('accepts a reply when Meta stamped the customer message slightly ahead of this clock', async () => {
+    const channel = await seedChannel();
+    const conversationId = await seedConversation(channel, {
+      inboundAt: new Date(Date.now() + 2000),
+    });
+    const fetchImpl = vi.fn(async () => json({ message_id: 'meta-message-skew' }));
+    vi.stubGlobal('fetch', fetchImpl);
+    const owner = await signIn('messengerOwner');
+    const res = await owner.post(
+      api(`/businesses/${businesses.owner}/conversations/${conversationId}/messages`),
+      { text: 'Quick reply', clientRequestId: '7a0c6f2e-3b1d-4c8e-9f5a-2d4b6e8c0a13' },
+    );
+    expect(res.status).toBe(201);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a customer message time far in the future before contacting Meta', async () => {
+    const channel = await seedChannel();
+    const conversationId = await seedConversation(channel, {
+      inboundAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    const fetchImpl = vi.fn();
+    vi.stubGlobal('fetch', fetchImpl);
+    const owner = await signIn('messengerOwner');
+    const res = await owner.post(
+      api(`/businesses/${businesses.owner}/conversations/${conversationId}/messages`),
+      { text: 'Future reply', clientRequestId: '0d9e8f7a-6b5c-4d3e-8f1a-9b8c7d6e5f40' },
+    );
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('MESSAGING_WINDOW_CLOSED');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('submits a human reply once and returns the original on an idempotent retry', async () => {
     const channel = await seedChannel();
     const conversationId = await seedConversation(channel);

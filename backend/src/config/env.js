@@ -88,7 +88,7 @@ const envSchema = z
     AI_USER_REQUESTS_PER_15_MIN: z.coerce.number().int().min(1).max(200).default(20),
     // Auto-pilot caps: automatic replies per business per UTC day, per conversation per hour.
     AI_AUTOPILOT_DAILY_LIMIT: z.coerce.number().int().min(1).max(5000).default(100),
-    AI_AUTOPILOT_CONVERSATION_HOURLY_LIMIT: z.coerce.number().int().min(1).max(20).default(3),
+    AI_AUTOPILOT_CONVERSATION_HOURLY_LIMIT: z.coerce.number().int().min(1).max(20).default(10),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && !env.APP_ORIGIN.startsWith('https://')) {

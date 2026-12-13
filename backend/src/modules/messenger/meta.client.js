@@ -4,7 +4,12 @@ const MAX_CONVERSATION_PAGES = 4;
 const MAX_MESSAGE_PAGES = 2;
 const MAX_ACCOUNT_PAGES = 3;
 /** Webhook fields the inbox consumes; nothing else is subscribed. */
-export const PAGE_WEBHOOK_FIELDS = Object.freeze(['messages', 'message_echoes']);
+export const PAGE_WEBHOOK_FIELDS = Object.freeze([
+  'messages',
+  'message_echoes',
+  'message_deliveries',
+  'message_reads',
+]);
 
 export class MetaApiError extends Error {
   constructor(status, code, transient = false) {

@@ -39,6 +39,40 @@ function boundedId(value, maxLength) {
   );
 }
 
+/**
+ * A delivery or read receipt from the customer: Meta's watermark says every Page message sent at
+ * or before that time reached them (delivery) or was seen (read). Returns null for anything else.
+ */
+function readReceipt(item, pageId) {
+  const kind = item?.delivery ? 'delivery' : item?.read ? 'read' : null;
+  if (!kind || item.message) return null;
+  const watermark = item[kind]?.watermark;
+  const contactId = item.sender?.id;
+  if (
+    !Number.isSafeInteger(watermark) ||
+    watermark <= 0 ||
+    !boundedId(contactId, 255) ||
+    item.recipient?.id !== pageId ||
+    contactId === pageId
+  ) {
+    return null;
+  }
+  const occurredAt = new Date(watermark);
+  if (Number.isNaN(occurredAt.valueOf())) return null;
+  return {
+    kind,
+    pageId,
+    contactId,
+    messageId: null,
+    text: null,
+    occurredAt,
+    isEcho: false,
+    eventKey: createHash('sha256')
+      .update(`${kind}\0${pageId}\0${contactId}\0${watermark}`, 'utf8')
+      .digest(),
+  };
+}
+
 function readMessageEvents(payload) {
   if (
     !payload ||
@@ -61,6 +95,11 @@ function readMessageEvents(payload) {
     if (!PAGE_ID_PATTERN.test(String(entry.id ?? ''))) continue;
 
     for (const item of entry.messaging) {
+      const receipt = readReceipt(item, String(entry.id));
+      if (receipt) {
+        events.push(receipt);
+        continue;
+      }
       const message = item?.message;
       if (!message || typeof message !== 'object' || !boundedId(message.mid, 255)) continue;
       if (typeof message.text !== 'string' || message.text.length > MAX_MESSAGE_LENGTH) continue;
@@ -83,6 +122,7 @@ function readMessageEvents(payload) {
       }
 
       events.push({
+        kind: 'message',
         pageId,
         contactId,
         messageId: message.mid,

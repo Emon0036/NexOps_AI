@@ -60,7 +60,7 @@ describe('loadConfig', () => {
         dailyBusinessLimit: 200,
         userRequestsPer15Min: 20,
         autopilotDailyLimit: 100,
-        autopilotConversationHourlyLimit: 3,
+        autopilotConversationHourlyLimit: 10,
         configured: false,
       },
     });

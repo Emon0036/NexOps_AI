@@ -75,6 +75,14 @@ export async function processMetaWebhookBatch({
       const outcome = await repo.processWebhookEvent(db, event.id);
       if (outcome.ignored) {
         result.ignored += 1;
+      } else if (outcome.receipt) {
+        result.processed += 1;
+        for (const conversationId of outcome.conversationIds) {
+          io?.to(inboxRoom(outcome.businessId)).emit('inbox:updated', {
+            businessId: outcome.businessId,
+            conversationId,
+          });
+        }
       } else {
         result.processed += 1;
         const update = {

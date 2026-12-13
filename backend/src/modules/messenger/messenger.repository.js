@@ -168,7 +168,8 @@ export async function upsertMessage(conn, businessId, conversationId, message) {
         sent_at,delivery_status)
      VALUES (?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE message_text=VALUES(message_text),sender_name=VALUES(sender_name),
-       sent_at=VALUES(sent_at),delivery_status=VALUES(delivery_status)`,
+       sent_at=VALUES(sent_at),
+       delivery_status=IF(delivery_status IN ('delivered','read'),delivery_status,VALUES(delivery_status))`,
     [
       businessId,
       conversationId,
