@@ -60,8 +60,11 @@ export default defineConfig({
         NODE_ENV: 'test',
         PORT: apiPort,
         APP_ORIGIN: appOrigin,
-        // Must track APP_ORIGIN exactly, or config validation (correctly) refuses to start.
-        META_OAUTH_REDIRECT_URI: `${appOrigin}/oauth/meta/callback`,
+        // Meta OAuth stays off in e2e: no test uses it, and enabling it requires META_APP_ID,
+        // META_APP_SECRET and an encryption key that CI does not have. An empty value counts as
+        // unset and, because it already exists, wins over any value in a local backend/.env.
+        META_OAUTH_REDIRECT_URI: '',
+        META_LOGIN_CONFIG_ID: '',
         LOG_LEVEL: 'warn',
         DB_HOST: process.env.TEST_DB_HOST ?? '',
         DB_PORT: process.env.TEST_DB_PORT ?? '3306',
