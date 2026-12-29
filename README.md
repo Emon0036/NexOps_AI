@@ -17,7 +17,7 @@ npm install
 cp backend/.env.example backend/.env     # Windows PowerShell: Copy-Item backend/.env.example backend/.env
 ```
 
-Edit `backend/.env` in your editor. It is git-ignored. Fill in `DB_*`, `TEST_DB_*` (see [docs/DATABASE.md](docs/DATABASE.md)) and two random secrets, `JWT_ACCESS_SECRET` and `CSRF_SECRET` (the file explains how to generate them), then run `npm run db:migrate`. Never paste secrets into chat, issues or shell commands that are saved in history.
+Edit `backend/.env` in your editor. It is git-ignored. Fill in `DB_*`, `TEST_DB_*` (the example file explains each one) and two random secrets, `JWT_ACCESS_SECRET` and `CSRF_SECRET` (the file explains how to generate them), then run `npm run db:migrate`. Never paste secrets into chat, issues or shell commands that are saved in history.
 
 ## Commands (run from the repository root)
 
@@ -49,7 +49,7 @@ backend/              Express API (ESM)
   src/server.js       Process entry: env loading, listen, graceful shutdown
   src/config/         Environment validation (Zod)
   src/middleware/     Request context, security, error handling
-  src/modules/        Feature modules (health, auth, audit)
+  src/modules/        Feature modules (auth, businesses, operations, messenger, ai, storefront, webchat, …)
   src/routing/        Route registry (public allowlist, access levels)
   src/shared/         Errors, logger, security helpers
   tests/              Vitest + Supertest tests
@@ -60,17 +60,18 @@ frontend/             React + Vite app
   src/shared/         Reusable UI components and helpers
   src/preview/        Sample data for the preview (single fixture module)
   src/lib/            Single API client
-design-reference/     Figma Make export used as the UI reference (not built)
-database/migrations/  SQL migrations (from Phase 02)
+NexOps_Commerce_22/   Commerce design reference and phase pack (not built)
+database/migrations/  SQL migrations (0001–0035)
 tests/e2e/            Playwright end-to-end tests
 scripts/dev.mjs       Runs both dev servers together
-docs/                 Architecture, API, security, phases and progress
+docs/                 Deployment guide and Commerce docs (architecture, progress, release checklist)
 ```
 
 ## Documentation
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): structure and conventions
-- [docs/DESIGN.md](docs/DESIGN.md): design reference, tokens and deviations
-- [docs/DATABASE.md](docs/DATABASE.md): schema, migrations, test database and Workbench setup
-- [docs/API.md](docs/API.md): route contract and error envelope
-- [docs/SECURITY.md](docs/SECURITY.md): security controls and credential handling
+- [docs/DEPLOY.md](docs/DEPLOY.md): putting the site online with Render and Aiven
+- [docs/commerce/ARCHITECTURE.md](docs/commerce/ARCHITECTURE.md): Commerce structure and conventions
+- [docs/commerce/PROGRESS.md](docs/commerce/PROGRESS.md): phase-by-phase progress and test evidence
+- [docs/commerce/RELEASE_CHECKLIST.md](docs/commerce/RELEASE_CHECKLIST.md): release gates, security review and known limits
+- [docs/commerce/RUNBOOK.md](docs/commerce/RUNBOOK.md): operating and rollback procedures
+- [NexOps_Commerce_22/DESIGN.md](NexOps_Commerce_22/DESIGN.md): storefront design reference
