@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+package-lock.json
+
+# Project instruction files are kept exactly as supplied
+
+# Figma Make export, kept as supplied for design reference
+design-reference/
+
+# Commerce prompt pack, kept exactly as supplied (not part of the build)
+NexOps_Commerce/
+
+# Commerce 2.2 prompt pack, kept exactly as supplied (not part of the build)
+NexOps_Commerce_22/

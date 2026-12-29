@@ -1,0 +1,33 @@
+/*
+ * Small cuts of the store fonts, so a slow phone does not download whole files for a few letters.
+ * Made with subset-font from the @fontsource packages. Hind Siliguri, Fraunces and Caveat use the
+ * SIL Open Font License (OFL.txt).
+ */
+
+/* Only the taka sign, from Hind Siliguri 600. Bangla text still loads Hind Siliguri itself. */
+@font-face {
+  font-family: 'Store Taka';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./store-taka.woff2') format('woff2');
+  unicode-range: U+09F3;
+}
+
+/* The accented word in headings: Fraunces italic at the one weight headings use. */
+@font-face {
+  font-family: 'Store Accent';
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./store-accent.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2013-2026, U+2039-203A, U+20AC, U+2122;
+}
+
+/* The letters of the handwritten note in the hero, from Caveat 700. */
+@font-face {
+  font-family: 'Store Hand';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./store-hand.woff2') format('woff2');
+  unicode-range: U+0020-007E;
+}

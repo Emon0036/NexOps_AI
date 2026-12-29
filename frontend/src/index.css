@@ -1,0 +1,313 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * NexOps design tokens: the store's NOVARA look (paper, ink, terracotta, Fraunces headings, hard
+ * offset shadows), so the dashboard and the storefront read as one product. Raw values live in CSS
+ * variables so light and dark themes swap in one place. Every text colour meets WCAG AA (4.5:1) on
+ * the page, cards, grey and accent tints. Surface-3 is for fills under normal or muted text.
+ */
+:root {
+  --c-bg: #faf5ec;
+  --c-surface: #fffdf8;
+  --c-surface-2: #f3ebdc;
+  --c-surface-3: #ebdfca;
+  --c-fg: #262019;
+  --c-muted: #6a5f50;
+  --c-subtle: #6f6455;
+  --c-border: #e2d4bc;
+  --c-border-strong: #c9b48f;
+  /* Outline of cards, and the darker outline of buttons. */
+  --c-edge: #d8c6a6;
+  --c-edge-ink: #262019;
+  /* The accent as text, icon or thin line; --c-primary-fill is the accent behind white text. */
+  --c-primary: #a63f1a;
+  --c-primary-fill: #b4471f;
+  --c-primary-hover: #9a3b18;
+  --c-primary-subtle: #f6e7d8;
+  --c-primary-fg: #ffffff;
+  --c-tab: #262019;
+  --c-tab-fg: #faf5ec;
+  --c-success: #2a6e45;
+  --c-success-subtle: #e5efe2;
+  --c-warning: #8a5205;
+  --c-warning-subtle: #fbedcf;
+  --c-danger: #b03024;
+  --c-danger-fill: #b03024;
+  --c-danger-subtle: #fbe5df;
+  --c-info: #2b5c86;
+  --c-info-subtle: #e2ebf1;
+  --c-overlay: rgb(38 32 25 / 0.5);
+  --c-hard: rgb(38 32 25 / 0.85);
+  --shadow-hard: 2px 3px 0 var(--c-hard);
+  --shadow-hard-soft: 2px 2px 0 rgb(38 32 25 / 0.3);
+  --shadow-card: 4px 5px 0 rgb(38 32 25 / 0.07);
+  --shadow-pop: 8px 10px 0 rgb(38 32 25 / 0.14);
+  color-scheme: light;
+}
+
+.dark {
+  --c-bg: #171310;
+  --c-surface: #26201a;
+  --c-surface-2: #30281f;
+  --c-surface-3: #3b3127;
+  --c-fg: #f5efe4;
+  --c-muted: #c4b8a6;
+  --c-subtle: #b0a390;
+  --c-border: #3d342a;
+  --c-border-strong: #6b5844;
+  --c-edge: #3d342a;
+  --c-edge-ink: #0e0b08;
+  --c-primary: #f0b48a;
+  --c-primary-fill: #b4471f;
+  --c-primary-hover: #c14f25;
+  --c-primary-subtle: #3a2a1e;
+  --c-tab: #b4471f;
+  --c-tab-fg: #ffffff;
+  --c-success: #7bc98f;
+  --c-success-subtle: #1c3324;
+  --c-warning: #f0b85a;
+  --c-warning-subtle: #3a2b12;
+  --c-danger: #ff9a8a;
+  --c-danger-fill: #b03024;
+  --c-danger-subtle: #41201b;
+  --c-info: #8fbfe6;
+  --c-info-subtle: #1c2f3f;
+  --c-overlay: rgb(8 6 4 / 0.66);
+  --c-hard: rgb(0 0 0 / 0.65);
+  --shadow-hard-soft: 2px 2px 0 rgb(0 0 0 / 0.4);
+  --shadow-card: 4px 5px 0 rgb(0 0 0 / 0.22);
+  --shadow-pop: 8px 10px 0 rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans:
+    'Store Taka', 'Plus Jakarta Sans Variable', 'Hind Siliguri', ui-sans-serif, system-ui,
+    sans-serif;
+  --font-head: 'Store Taka', 'Fraunces Variable', 'Hind Siliguri', Georgia, serif;
+  --font-accent: 'Store Accent', 'Fraunces Variable', 'Hind Siliguri', serif;
+  --font-hand: 'Caveat', cursive;
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-surface-3: var(--c-surface-3);
+  --color-fg: var(--c-fg);
+  --color-muted: var(--c-muted);
+  --color-subtle: var(--c-subtle);
+  --color-line: var(--c-border);
+  --color-line-strong: var(--c-border-strong);
+  --color-primary: var(--c-primary);
+  --color-edge: var(--c-edge);
+  --color-edge-ink: var(--c-edge-ink);
+  --color-tab: var(--c-tab);
+  --color-tab-fg: var(--c-tab-fg);
+  /* Backgrounds use the fill step of the accent, text and lines the ink step. */
+  --background-color-primary: var(--c-primary-fill);
+  --background-color-danger: var(--c-danger-fill);
+  --color-primary-hover: var(--c-primary-hover);
+  --color-primary-subtle: var(--c-primary-subtle);
+  --color-primary-fg: var(--c-primary-fg);
+  --color-success: var(--c-success);
+  --color-success-subtle: var(--c-success-subtle);
+  --color-warning: var(--c-warning);
+  --color-warning-subtle: var(--c-warning-subtle);
+  --color-danger: var(--c-danger);
+  --color-danger-subtle: var(--c-danger-subtle);
+  --color-info: var(--c-info);
+  --color-info-subtle: var(--c-info-subtle);
+  --color-overlay: var(--c-overlay);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-card: var(--shadow-card);
+  --shadow-hard: var(--shadow-hard);
+  --shadow-hard-soft: var(--shadow-hard-soft);
+  --radius-ui: 12px;
+  --radius-card: 18px 18px 18px 7px;
+  --text-display: 2.25rem;
+  --text-display--line-height: 1.12;
+  --text-display--letter-spacing: -0.01em;
+  --text-title: 1.375rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--letter-spacing: -0.015em;
+  --text-caption: 0.6875rem;
+  --text-caption--line-height: 1rem;
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-slide-in: slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-pop-in: pop-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-rise: rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes slide-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@keyframes pop-in {
+  from {
+    transform: translateY(6px) scale(0.98);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--c-bg);
+    color: var(--c-fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    /* Paper grain, as in the store. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .36 0 0 0 0 .22 0 0 0 .025 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  ::selection {
+    background: #f6c177;
+    color: #262019;
+  }
+  :focus-visible {
+    outline: 2px solid var(--c-primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--c-border-strong) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+@utility skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--c-surface-2);
+  border-radius: 6px;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
+    animation: shimmer 1.2s infinite;
+  }
+}
+@utility quiet-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  &:hover {
+    scrollbar-color: var(--c-border-strong) transparent;
+  }
+}
+@utility no-bar {
+  scrollbar-width: none;
+}
+
+/* Dashboard selects. The open list is drawn in the same style where the browser allows it, as in
+   the store; elsewhere the device's own menu opens. */
+@layer components {
+  .ui-select {
+    appearance: none;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  @supports (appearance: base-select) {
+    .ui-select,
+    .ui-select::picker(select) {
+      appearance: base-select;
+    }
+    .ui-select {
+      align-items: center;
+    }
+    .ui-select::picker-icon {
+      display: none;
+    }
+    .ui-select::picker(select) {
+      max-height: 320px;
+      margin-block: 6px;
+      padding: 5px;
+      border: 1.5px solid var(--c-edge);
+      border-radius: 16px 16px 16px 6px;
+      background: var(--c-surface);
+      color: var(--c-fg);
+      box-shadow: var(--shadow-card);
+    }
+    .ui-select option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 36px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-weight: 600;
+      white-space: normal;
+    }
+    .ui-select option:hover,
+    .ui-select option:focus-visible {
+      outline: none;
+      background: var(--c-surface-2);
+    }
+    .ui-select option:focus-visible {
+      box-shadow: inset 0 0 0 2px var(--c-primary);
+    }
+    .ui-select option:checked {
+      background: var(--c-primary-subtle);
+      color: var(--c-primary);
+      font-weight: 700;
+    }
+    .ui-select option:disabled {
+      color: var(--c-subtle);
+    }
+    .ui-select option::checkmark {
+      order: 1;
+      margin-left: auto;
+    }
+  }
+}
