@@ -419,7 +419,7 @@ describe('website chat: limits, outages and duplicates', () => {
   it('reserves the storefront quota atomically under parallel load', async () => {
     buildApp({ AI_STOREFRONT_DAILY_LIMIT: '1000' });
     const [[before]] = await pool.execute(
-      `SELECT COUNT(*) AS n FROM ai_usage WHERE business_id=? AND kind='storefront' AND created_at>=UTC_DATE()`,
+      `SELECT COUNT(*) AS n FROM ai_usage WHERE business_id=? AND kind='storefront' AND created_at>=(clock_timestamp() AT TIME ZONE 'UTC')::date`,
       [biz.noksha],
     );
     const limit = Number(before.n) + 3;
@@ -434,7 +434,7 @@ describe('website chat: limits, outages and duplicates', () => {
       .messages[1];
     expect(fallback.suggestHandoff).toBe(true);
     const [[quota]] = await pool.execute(
-      `SELECT used FROM ai_quota_days WHERE business_id=? AND day=UTC_DATE() AND scope='storefront'`,
+      `SELECT used FROM ai_quota_days WHERE business_id=? AND day=(clock_timestamp() AT TIME ZONE 'UTC')::date AND scope='storefront'`,
       [biz.noksha],
     );
     expect(Number(quota.used)).toBe(limit);
@@ -684,7 +684,7 @@ describe('website chat: retention and deletion', () => {
     await old.send('tanti-loom', 'old chat');
     const oldId = await sessionIdFor(biz.tanti);
     await pool.execute(
-      'UPDATE web_chat_sessions SET updated_at = UTC_TIMESTAMP(3) - INTERVAL 31 DAY WHERE id=?',
+      "UPDATE web_chat_sessions SET updated_at = clock_timestamp() - INTERVAL '31 days' WHERE id=?",
       [oldId],
     );
     // Expired chats stop working for the shopper at once, and the cleanup deletes them.
@@ -699,7 +699,7 @@ describe('website chat: retention and deletion', () => {
 
     const [columns] = await pool.execute(
       `SELECT column_name AS name FROM information_schema.columns
-        WHERE table_schema=DATABASE() AND table_name='web_chat_sessions'`,
+        WHERE table_schema = 'public' AND table_name='web_chat_sessions'`,
     );
     expect(columns.map((c) => c.name)).not.toEqual(
       expect.arrayContaining([expect.stringMatching(/phone|email|name|ip/)]),

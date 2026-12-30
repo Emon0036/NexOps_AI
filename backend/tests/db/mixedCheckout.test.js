@@ -211,13 +211,13 @@ beforeAll(async () => {
   const [channel] = await pool.execute(
     `INSERT INTO channels (business_id, platform, external_account_id, display_name,
         token_ciphertext, token_nonce, token_auth_tag)
-     VALUES (?, 'facebook_messenger', '900001', 'Elora Page', ?, ?, ?)`,
+     VALUES (?, 'facebook_messenger', '900001', 'Elora Page', ?, ?, ?) RETURNING id`,
     [biz.elora, Buffer.from('x'), Buffer.alloc(12), Buffer.alloc(16)],
   );
   const [link] = await pool.execute(
     `INSERT INTO store_page_links (store_business_id, channel_business_id, channel_id, ref_slug,
         linked_by_user_id, rights_verified_at, rights_expires_at)
-     VALUES (?, ?, ?, 'elora', ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) + INTERVAL 30 DAY)`,
+     VALUES (?, ?, ?, 'elora', ?, clock_timestamp(), clock_timestamp() + INTERVAL '30 days') RETURNING id`,
     [biz.noksha, biz.elora, channel.insertId, userIds.owner],
   );
   pageLinkId = String(link.insertId);
@@ -730,7 +730,7 @@ describe('customers and their orders', () => {
     const { client, email } = await shopper();
     const payload = await body(client, [line('oud-attar')]);
     await pool.execute(
-      `DELETE s FROM customer_sessions s JOIN customer_accounts a ON a.id = s.account_id WHERE a.email = ?`,
+      `DELETE FROM customer_sessions s USING customer_accounts a WHERE a.id = s.account_id AND a.email = ?`,
       [email],
     );
     const res = await place(client, payload);

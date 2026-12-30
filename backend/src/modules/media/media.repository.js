@@ -14,7 +14,7 @@ export async function insertMedia(db, input) {
   const [result] = await db.execute(
     `INSERT INTO media_assets
        (business_id, storage_key, mime_type, byte_size, width, height, sha256, created_by_user_id)
-     VALUES (?,?,?,?,?,?,?,?)`,
+     VALUES (?,?,?,?,?,?,?,?) RETURNING id`,
     [
       input.businessId,
       input.storageKey,

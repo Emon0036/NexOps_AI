@@ -363,7 +363,7 @@ export async function listConversations(db, membership, query) {
       status: row.status,
       contactName: row.contact_name,
       unreadCount: Number(row.unread_count),
-      // EXISTS comes back as a big-number string ('0'/'1'); Boolean('0') would be true.
+      // EXISTS is a pg boolean; Number(true)===1 / Number(false)===0 (also held for MySQL '0'/'1').
       hasUnknownDelivery: Number(row.has_unknown_delivery) === 1,
       unknownDeliveryText: row.unknown_delivery_text ?? null,
       unknownDeliveryAt: row.unknown_delivery_at

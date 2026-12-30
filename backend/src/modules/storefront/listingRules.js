@@ -30,7 +30,7 @@ export const grantIsEffective = (l = 'l') => `(
 /** A Page link that may promote the store right now (alias `k` for store_page_links). */
 export const linkIsEffective = (k = 'k') => `(
   ${k}.status = 'active'
-  AND ${k}.rights_expires_at > CURRENT_TIMESTAMP(3)
+  AND ${k}.rights_expires_at > clock_timestamp()
   AND EXISTS (SELECT 1 FROM channels lc
                WHERE lc.business_id = ${k}.channel_business_id AND lc.id = ${k}.channel_id
                  AND lc.status = 'connected')

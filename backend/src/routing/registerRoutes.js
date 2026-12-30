@@ -134,7 +134,7 @@ function assertRoutePolicy(route) {
  * authentication → membership → permission → rate limits → body parsers → validation → handler.
  * @param {import('express').Router} router
  * @param {RouteDefinition[]} definitions
- * @param {{ db: import('mysql2/promise').Pool, config: import('../config/env.js').AppConfig }} deps
+ * @param {{ db: import('../db/pool.js').PgPool, config: import('../config/env.js').AppConfig }} deps
  * @returns {{ method: string, path: string, access: string, capability?: string }[]} inventory
  */
 export function registerRoutes(router, definitions, deps) {

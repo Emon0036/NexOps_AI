@@ -42,7 +42,7 @@ process.env.LOG_LEVEL = 'silent';
 
 const config = loadConfig();
 if (!isLoopbackHost(config.database.host) && !args['allow-remote'])
-  fail('the DB_* host is remote. Re-run with --allow-remote once you have approved it.');
+  fail('the DATABASE_URL host is remote. Re-run with --allow-remote once you have approved it.');
 
 const DEMO = {
   elora: {

@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-// Integration tests against the isolated MySQL test database (TEST_DB_*). Files share one
+// Integration tests against the isolated Postgres test database (TEST_DATABASE_URL). Files share one
 // database, so they run one at a time.
 export default defineConfig({
   test: {

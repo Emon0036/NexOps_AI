@@ -3,7 +3,7 @@
  * `db` is a pool or a transaction connection.
  */
 
-/** @typedef {import('mysql2/promise').Pool | import('mysql2/promise').PoolConnection} Db */
+/** @typedef {import('../../db/pool.js').PgPool | import('../../db/pool.js').PgConnection} Db */
 
 const PUBLIC_USER_COLUMNS = 'id, name, email, status, created_at';
 
@@ -28,7 +28,7 @@ export async function findUserById(db, userId, { forUpdate = false } = {}) {
 /** @param {Db} db */
 export async function insertUser(db, { name, email, passwordHash }) {
   const [result] = await db.execute(
-    'INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)',
+    'INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?) RETURNING id',
     [name, email, passwordHash],
   );
   return String(result.insertId);
@@ -42,7 +42,7 @@ export async function updatePasswordHash(db, userId, passwordHash) {
 /** @param {Db} db */
 export async function insertSession(db, { userId, refreshTokenHash, expiresAt }) {
   const [result] = await db.execute(
-    'INSERT INTO sessions (user_id, refresh_token_hash, expires_at) VALUES (?, ?, ?)',
+    'INSERT INTO sessions (user_id, refresh_token_hash, expires_at) VALUES (?, ?, ?) RETURNING id',
     [userId, refreshTokenHash, expiresAt],
   );
   return String(result.insertId);
@@ -60,7 +60,7 @@ export async function findActiveSessionUser(db, { sessionId, userId }) {
        JOIN users u ON u.id = s.user_id
       WHERE s.id = ? AND s.user_id = ?
         AND s.revoked_at IS NULL
-        AND s.expires_at > UTC_TIMESTAMP(3)
+        AND s.expires_at > clock_timestamp()
         AND u.status = 'active'`,
     [sessionId, userId],
   );
@@ -91,7 +91,7 @@ export async function lockSessionByTokenHash(db, tokenHash) {
 export async function rotateSessionToken(db, { sessionId, oldHash, newHash }) {
   await db.execute(
     `UPDATE sessions
-        SET previous_token_hash = ?, refresh_token_hash = ?, rotated_at = UTC_TIMESTAMP(3)
+        SET previous_token_hash = ?, refresh_token_hash = ?, rotated_at = clock_timestamp()
       WHERE id = ?`,
     [oldHash, newHash, sessionId],
   );
@@ -100,7 +100,7 @@ export async function rotateSessionToken(db, { sessionId, oldHash, newHash }) {
 /** @param {Db} db */
 export async function revokeSession(db, sessionId, reason) {
   const [result] = await db.execute(
-    `UPDATE sessions SET revoked_at = UTC_TIMESTAMP(3), revoked_reason = ?
+    `UPDATE sessions SET revoked_at = clock_timestamp(), revoked_reason = ?
       WHERE id = ? AND revoked_at IS NULL`,
     [reason, sessionId],
   );
@@ -110,7 +110,7 @@ export async function revokeSession(db, sessionId, reason) {
 /** @param {Db} db */
 export async function revokeAllUserSessions(db, userId, reason) {
   const [result] = await db.execute(
-    `UPDATE sessions SET revoked_at = UTC_TIMESTAMP(3), revoked_reason = ?
+    `UPDATE sessions SET revoked_at = clock_timestamp(), revoked_reason = ?
       WHERE user_id = ? AND revoked_at IS NULL`,
     [reason, userId],
   );

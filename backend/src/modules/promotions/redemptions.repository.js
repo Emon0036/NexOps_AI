@@ -22,11 +22,16 @@ export async function candidateIds(db, businessId, code) {
 export async function usage(db, businessId, promotionIds, accountId, { lock = false } = {}) {
   const map = new Map(promotionIds.map((id) => [id, { total: 0, customer: accountId ? 0 : null }]));
   if (!promotionIds.length) return map;
+  // Postgres rejects a locking clause with GROUP BY, so the share lock goes on the rows
+  // being counted, inside a subquery.
   const [rows] = await db.query(
-    `SELECT promotion_id, COUNT(*) AS total, SUM(customer_account_id <=> ?) AS customer
-       FROM promotion_redemptions
-      WHERE business_id = ? AND promotion_id IN (?) AND released_at IS NULL
-      GROUP BY promotion_id${lock ? ' FOR SHARE' : ''}`,
+    `SELECT promotion_id, COUNT(*) AS total,
+            SUM((customer_account_id IS NOT DISTINCT FROM ?)::int) AS customer
+       FROM (SELECT promotion_id, customer_account_id FROM promotion_redemptions
+              WHERE business_id = ? AND promotion_id IN (?) AND released_at IS NULL${
+                lock ? ' FOR SHARE' : ''
+              }) counted
+      GROUP BY promotion_id`,
     [accountId, businessId, promotionIds],
   );
   for (const row of rows)
@@ -50,7 +55,7 @@ export async function insert(conn, { businessId, orderId, accountId, applied }) 
 
 export async function release(conn, businessId, orderId) {
   await conn.execute(
-    `UPDATE promotion_redemptions SET released_at = CURRENT_TIMESTAMP(3)
+    `UPDATE promotion_redemptions SET released_at = clock_timestamp()
       WHERE business_id = ? AND order_id = ? AND released_at IS NULL`,
     [businessId, orderId],
   );

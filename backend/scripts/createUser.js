@@ -4,18 +4,18 @@
  * on the development machine; it asks for the name, email and password (typing is hidden).
  *
  *   npm run cloud:add-user                       add an account to the live site
- *   node backend/scripts/createUser.js --test    try it on the isolated TEST_DB_* database
+ *   node backend/scripts/createUser.js --test    try it on the isolated TEST_DATABASE_URL database
  *
  * It only adds: an email that already has an account is refused and nothing is changed.
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, parseEnv } from 'node:util';
-import { parseDatabaseConfig } from '../src/config/database.js';
+import { parseDatabaseUrl } from '../src/config/database.js';
 import { createDatabasePool, withTransaction } from '../src/db/pool.js';
 import { assertSafeTestDatabase } from '../src/db/testDatabaseGuard.js';
 import { insertAuditLog } from '../src/modules/audit/audit.repository.js';
@@ -32,12 +32,14 @@ function databaseConfig(test) {
   const file = join(BACKEND, test ? '.env' : '.env.cloud');
   if (!existsSync(file)) throw new InputError(`${file} does not exist`);
   const env = parseEnv(readFileSync(file, 'utf8'));
-  const ca = env.CLOUD_DB_CA_PATH;
-  if (ca && !isAbsolute(ca)) env.CLOUD_DB_CA_PATH = join(BACKEND, ca);
-  const { config, issues } = parseDatabaseConfig(env, test ? 'TEST_DB_' : 'CLOUD_DB_');
+  const { config, issues } = parseDatabaseUrl(
+    env,
+    test ? 'TEST_DATABASE_URL' : 'CLOUD_DATABASE_URL',
+  );
   if (!config) throw new InputError(`invalid database settings:\n  - ${issues.join('\n  - ')}`);
-  if (test) assertSafeTestDatabase(config, parseDatabaseConfig(env, 'DB_').config);
-  else if (config.sslMode !== 'verify') throw new InputError('CLOUD_DB_SSL_MODE must be verify');
+  if (test) assertSafeTestDatabase(config, parseDatabaseUrl(env, 'DATABASE_URL').config);
+  else if (config.sslMode !== 'verify-full')
+    throw new InputError('CLOUD_DATABASE_URL must use sslmode=verify-full');
   return config;
 }
 
@@ -99,7 +101,7 @@ try {
 } catch (error) {
   // Driver errors: code only; their messages can contain the host or user name.
   const message =
-    error?.code === 'ER_DUP_ENTRY'
+    error?.code === '23505' || error?.code === 'ER_DUP_ENTRY'
       ? 'an account with this email already exists; nothing was changed'
       : error instanceof InputError
         ? error.message

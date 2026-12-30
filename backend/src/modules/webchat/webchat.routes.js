@@ -24,7 +24,7 @@ const actor = (req) => ({ userId: req.auth.userId, name: req.auth.user.name, req
  * behind the app-wide Origin and CSRF checks with per-IP limits and no caching; the per-chat
  * message cap and the atomic per-business AI quota live in the service. Staff routes use the
  * inbox capabilities: agents and up read and reply, owners and managers delete.
- * @param {{ db: import('mysql2/promise').Pool, config: import('../../config/env.js').AppConfig, realtime?: { io: import('socket.io').Server | null } }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, config: import('../../config/env.js').AppConfig, realtime?: { io: import('socket.io').Server | null } }} deps
  */
 export function webChatRoutes({ db, config, realtime }) {
   const limit = (windowMs, max, message = 'Too many messages. Please wait a moment.') =>

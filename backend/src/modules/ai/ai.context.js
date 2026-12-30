@@ -141,7 +141,7 @@ async function linkedCollections(db, businessId, promoted, storeSlug, refs, link
  * the conversation must belong to it. Customer names, contact IDs, emails, phones, costs and
  * channel credentials are never included. Conversations and knowledge never cross Pages; only the
  * public items of the store a Page promotes can come from another business (see pageCatalog).
- * @param {import('mysql2/promise').Pool} db
+ * @param {import('../../db/pool.js').PgPool} db
  * @param {string} businessId
  * @param {{ conversationId?: string, testMessage?: string }} source
  * @returns {Promise<{ context: object, refs: Map<string, { type: string, id: string, label: string }> } | null>}
@@ -252,7 +252,7 @@ function inventoryItem(product, currency, refs) {
  * are computed in SQL over all active products, so the model never has to add them up. Item
  * lists are bounded: every alert product (up to a cap), then the products most related to the
  * question. Costs, customers, orders and finance are not included.
- * @param {import('mysql2/promise').Pool} db
+ * @param {import('../../db/pool.js').PgPool} db
  * @param {string} businessId
  * @param {string} question
  */

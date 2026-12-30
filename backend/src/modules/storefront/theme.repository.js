@@ -48,7 +48,7 @@ export async function insertRevision(
   const [result] = await conn.execute(
     `INSERT INTO storefront_revisions
        (business_id, number, schema_version, kind, source_revision_id, document, byte_size, created_by_user_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     [
       businessId,
       next.number,
@@ -82,7 +82,7 @@ export async function setDraftPointer(conn, businessId, revisionId) {
 export async function setPublishedPointer(conn, businessId, revisionId, userId) {
   await conn.execute(
     `UPDATE storefronts
-        SET published_revision_id = ?, theme_published_at = CURRENT_TIMESTAMP(3),
+        SET published_revision_id = ?, theme_published_at = clock_timestamp(),
             theme_published_by_user_id = ?
       WHERE business_id = ?`,
     [revisionId, userId, businessId],

@@ -2,9 +2,9 @@
 /**
  * Forward-only migration command. There is deliberately no "down", "reset" or "drop" command.
  *
- *   npm run db:migrate -w backend                       apply pending migrations (DB_*)
+ *   npm run db:migrate -w backend                       apply pending migrations (DIRECT_DATABASE_URL, else DATABASE_URL)
  *   npm run db:migrate -w backend -- --status           list pending migrations, change nothing
- *   npm run db:migrate -w backend -- --target=test      use the isolated TEST_DB_* database
+ *   npm run db:migrate -w backend -- --target=test      use the isolated TEST_DATABASE_URL database
  *   npm run db:migrate -w backend -- --allow-remote     required when the host is not local
  *   npm run db:migrate -w backend -- --allow-newer      accept a database a later release updated
  *                                                       (rolling back the live site)
@@ -14,7 +14,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { isLoopbackHost, parseDatabaseConfig } from '../src/config/database.js';
+import { isLoopbackHost, parseDatabaseUrl } from '../src/config/database.js';
 import { assertSafeTestDatabase } from '../src/db/testDatabaseGuard.js';
 import { MigrationError, runMigrations } from '../src/db/migrator.js';
 import { createDatabasePool } from '../src/db/pool.js';
@@ -39,12 +39,19 @@ function fail(message) {
 if (!['app', 'test'].includes(args.target)) fail("--target must be 'app' or 'test'");
 
 const isProduction = process.env.NODE_ENV === 'production';
-const prefix = args.target === 'test' ? 'TEST_DB_' : 'DB_';
-const { config, issues } = parseDatabaseConfig(process.env, prefix, { isProduction });
+// Migrations need a real session (advisory lock, transactional DDL), so they use the
+// DIRECT Neon string when set; the app itself uses the pooled DATABASE_URL.
+const variable =
+  args.target === 'test'
+    ? 'TEST_DATABASE_URL'
+    : process.env.DIRECT_DATABASE_URL
+      ? 'DIRECT_DATABASE_URL'
+      : 'DATABASE_URL';
+const { config, issues } = parseDatabaseUrl(process.env, variable, { isProduction });
 if (!config) fail(`invalid configuration:\n  - ${issues.join('\n  - ')}`);
 
 if (args.target === 'test') {
-  const app = parseDatabaseConfig(process.env, 'DB_').config;
+  const app = parseDatabaseUrl(process.env, 'DATABASE_URL').config;
   try {
     assertSafeTestDatabase(config, app);
   } catch (error) {
@@ -55,7 +62,7 @@ if (args.target === 'test') {
 const location = isLoopbackHost(config.host) ? 'local' : 'remote';
 if (location === 'remote' && !args['allow-remote']) {
   fail(
-    `the ${prefix}* host is remote. Re-run with --allow-remote once you have approved ` +
+    `the ${variable} host is remote. Re-run with --allow-remote once you have approved ` +
       'schema changes on that server.',
   );
 }

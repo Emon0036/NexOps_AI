@@ -3,7 +3,7 @@ import { pingDatabase } from '../../db/pool.js';
 /**
  * Public liveness and readiness probes. Deliberately minimal: no version, environment, uptime or
  * dependency details, so they reveal nothing useful to an attacker.
- * @param {{ db: import('mysql2/promise').Pool }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool }} deps
  * @returns {import('../../routing/registerRoutes.js').RouteDefinition[]}
  */
 export function healthRoutes({ db }) {

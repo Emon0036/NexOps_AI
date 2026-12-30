@@ -97,9 +97,9 @@ export async function saveSettings(db, m, actor, input) {
     try {
       const values = {
         ...input,
-        aiChatEnabled: input.aiChatEnabled ? 1 : 0,
-        codEnabled: input.codEnabled ? 1 : 0,
-        guestCheckout: input.guestCheckout ? 1 : 0,
+        aiChatEnabled: Boolean(input.aiChatEnabled),
+        codEnabled: Boolean(input.codEnabled),
+        guestCheckout: Boolean(input.guestCheckout),
       };
       if (existing) await repo.updateStorefront(conn, m.businessId, actor.userId, values);
       else await repo.insertStorefront(conn, m.businessId, actor.userId, values);

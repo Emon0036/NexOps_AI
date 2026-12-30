@@ -45,7 +45,7 @@ function audit(db, req, action, c, metadata = {}) {
 /** Notes an order that cannot be imported. Holds no order content, so no personal data. */
 const noteRejected = (tx, c, id, fingerprint) =>
   tx.execute(
-    "INSERT INTO external_events(business_id,connection_id,remote_id,version,digest,state,failure) VALUES(?,?,?,UTC_TIMESTAMP(3),?,'review','INVALID_SNAPSHOT') ON DUPLICATE KEY UPDATE id=id",
+    "INSERT INTO external_events(business_id,connection_id,remote_id,version,digest,state,failure) VALUES(?,?,?,clock_timestamp(),?,'review','INVALID_SNAPSHOT') ON CONFLICT (connection_id,digest) DO NOTHING",
     [c.business_id, c.id, String(id), hashRequest(['invalid', fingerprint])],
   );
 const validId = (id) => Number.isSafeInteger(id) && id > 0;
@@ -83,7 +83,7 @@ export async function receive(db, config, req, provider) {
     throw denied();
   const result = await withTransaction(db, async (tx) => {
     const [[c]] = await tx.execute(
-      'SELECT * FROM external_connections WHERE public_id=? AND provider=? AND enabled=1 FOR UPDATE',
+      'SELECT * FROM external_connections WHERE public_id=? AND provider=? AND enabled=TRUE FOR UPDATE',
       [req.query.connection, provider],
     );
     if (!c || !authenticated(req, c, provider === 'woo' ? credentials(config, c) : null))
@@ -134,7 +134,7 @@ async function connect(tx, config, req, old, input) {
   const hash = provider === 'custom' ? hashToken(issued) : null;
   if (old) {
     await tx.execute(
-      'UPDATE external_connections SET credentials=?,key_hash=?,enabled=1,revision=revision+1 WHERE business_id=? AND id=?',
+      'UPDATE external_connections SET credentials=?,key_hash=?,enabled=TRUE,revision=revision+1 WHERE business_id=? AND id=?',
       [encrypted, hash, id, old.id],
     );
   } else {
@@ -156,7 +156,7 @@ async function match(tx, c, { id, variantId = '', sku }) {
   const [local] = exact;
   const [taken] = await tx.execute(
     `SELECT remote_id,variant_id FROM external_mappings WHERE business_id=? AND connection_id=?
- AND ((remote_id=? AND variant_id=?) OR sku=? OR product_id=?)`,
+ AND ((remote_id=? AND variant_id=?) OR lower(sku)=lower(?) OR product_id=?)`,
     [c.business_id, c.id, id, variantId, sku, local?.id ?? null],
   );
   let reason = null;
@@ -306,12 +306,12 @@ export async function manage(db, config, req) {
       let result = {};
       if (action === 'disconnect') {
         await tx.execute(
-          'UPDATE external_connections SET enabled=0,credentials=NULL,key_hash=NULL,revision=revision+1 WHERE business_id=? AND id=?',
+          'UPDATE external_connections SET enabled=FALSE,credentials=NULL,key_hash=NULL,revision=revision+1 WHERE business_id=? AND id=?',
           [businessId, c.id],
         );
       } else if (action === 'unmap') {
         const [removed] = await tx.execute(
-          'DELETE FROM external_mappings WHERE business_id=? AND connection_id=? AND remote_id=? AND variant_id=? AND sku=?',
+          'DELETE FROM external_mappings WHERE business_id=? AND connection_id=? AND remote_id=? AND variant_id=? AND lower(sku)=lower(?)',
           [businessId, c.id, input.id, input.variantId ?? '', input.sku],
         );
         if (!removed.affectedRows) throw conflict();
@@ -333,7 +333,7 @@ export async function manage(db, config, req) {
       else if (action === 'sweep') result = await sweep(tx, config, c, remote);
       else if (action === 'replay') {
         const [update] = await tx.execute(
-          "UPDATE external_events SET state='queued',due=UTC_TIMESTAMP(3),attempts=0,failure=NULL WHERE business_id=? AND connection_id=? AND id=? AND state='failed' AND payload IS NOT NULL",
+          "UPDATE external_events SET state='queued',due=clock_timestamp(),attempts=0,failure=NULL WHERE business_id=? AND connection_id=? AND id=? AND state='failed' AND payload IS NOT NULL",
           [businessId, c.id, input.eventId],
         );
         if (!update.affectedRows) throw conflict();

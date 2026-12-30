@@ -71,7 +71,7 @@ async function seedChannel(businessId, name) {
   const [result] = await pool.execute(
     `INSERT INTO channels
        (business_id,platform,external_account_id,display_name,token_ciphertext,token_nonce,token_auth_tag)
-     VALUES (?,'facebook_messenger',?,?,?,?,?)`,
+     VALUES (?,'facebook_messenger',?,?,?,?,?) RETURNING id`,
     [businessId, pageId, name, encrypted.ciphertext, encrypted.nonce, encrypted.authTag],
   );
   return { id: String(result.insertId), pageId };
@@ -668,7 +668,7 @@ describe('Commerce 2.2 published shared store', () => {
   it('expires Page rights until they are verified again', async () => {
     const owner = await signIn('owner');
     await pool.execute(
-      'UPDATE store_page_links SET rights_expires_at = CURRENT_TIMESTAMP(3) - INTERVAL 1 DAY WHERE id = ?',
+      "UPDATE store_page_links SET rights_expires_at = clock_timestamp() - INTERVAL '1 day' WHERE id = ?",
       [ids.linkElora],
     );
     const pages = await owner.get(store('/pages'));

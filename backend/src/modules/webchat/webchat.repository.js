@@ -29,7 +29,8 @@ export async function findChatStore(db, slug) {
 export async function insertSession(db, businessId, tokenHash, accountId = null) {
   const [result] = await db.execute(
     `INSERT INTO web_chat_sessions (business_id, token_hash, customer_account_id, account_linked_at)
-     VALUES (?, ?, ?, IF(? IS NULL, NULL, UTC_TIMESTAMP(3)))`,
+     VALUES (?, ?, ?, CASE WHEN ?::bigint IS NULL THEN NULL ELSE clock_timestamp() END)
+     RETURNING id`,
     [businessId, tokenHash, accountId, accountId],
   );
   return String(result.insertId);
@@ -43,7 +44,7 @@ export async function findSessionByToken(db, businessId, tokenHash, retentionDay
   const [rows] = await db.execute(
     `SELECT ${SESSION_COLUMNS} FROM web_chat_sessions
       WHERE business_id=? AND token_hash=? AND customer_account_id IS NULL
-        AND updated_at >= UTC_TIMESTAMP(3) - INTERVAL ? DAY`,
+        AND updated_at >= clock_timestamp() - make_interval(days => ?)`,
     [businessId, tokenHash, String(retentionDays)],
   );
   return rows[0] ?? null;
@@ -54,7 +55,7 @@ export async function findSessionByAccount(db, businessId, accountId, retentionD
   const [rows] = await db.execute(
     `SELECT ${SESSION_COLUMNS} FROM web_chat_sessions
       WHERE business_id=? AND customer_account_id=?
-        AND updated_at >= UTC_TIMESTAMP(3) - INTERVAL ? DAY
+        AND updated_at >= clock_timestamp() - make_interval(days => ?)
       ORDER BY account_linked_at DESC, id DESC LIMIT 1`,
     [businessId, accountId, String(retentionDays)],
   );
@@ -65,7 +66,7 @@ export async function findSessionByAccount(db, businessId, accountId, retentionD
 export async function attachSession(db, businessId, sessionId, accountId, tokenHash) {
   const [result] = await db.execute(
     `UPDATE web_chat_sessions
-        SET customer_account_id=?, account_linked_at=UTC_TIMESTAMP(3), token_hash=?
+        SET customer_account_id=?, account_linked_at=clock_timestamp(), token_hash=?
       WHERE business_id=? AND id=? AND customer_account_id IS NULL`,
     [accountId, tokenHash, businessId, sessionId],
   );
@@ -85,8 +86,8 @@ export async function ownOrders(db, businessId, accountId, numbers) {
   if (numbers.length === 0) return [];
   const [rows] = await db.query(
     `SELECT order_number, status, created_at FROM orders
-      WHERE business_id=? AND customer_account_id=? AND order_number IN (?)`,
-    [businessId, accountId, numbers],
+      WHERE business_id=? AND customer_account_id=? AND lower(order_number) IN (?)`,
+    [businessId, accountId, numbers.map((n) => String(n).toLowerCase())],
   );
   return rows;
 }
@@ -132,8 +133,9 @@ export async function deleteSession(db, businessId, sessionId) {
 export async function purgeInactive(db, days, batch = 500) {
   const [result] = await db.execute(
     `DELETE FROM web_chat_sessions
-      WHERE updated_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY
-      ORDER BY updated_at LIMIT ?`,
+      WHERE id IN (SELECT id FROM web_chat_sessions
+                    WHERE updated_at < clock_timestamp() - make_interval(days => ?)
+                    ORDER BY updated_at LIMIT ?)`,
     [String(days), String(batch)],
   );
   return result.affectedRows;
@@ -144,7 +146,7 @@ export async function insertMessage(db, businessId, sessionId, message) {
     `INSERT INTO web_chat_messages
        (business_id, session_id, author, body, client_message_id, reply_to_id, cards,
         staff_user_id, staff_name)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     [
       businessId,
       sessionId,
@@ -222,10 +224,11 @@ export async function touchForCustomer(db, businessId, sessionId, preview) {
     `UPDATE web_chat_sessions
         SET customer_messages = customer_messages + 1,
             staff_unread = LEAST(staff_unread + 1, 9999),
-            last_message_at = UTC_TIMESTAMP(3),
+            last_message_at = clock_timestamp(),
             last_preview = ?,
-            status = IF(status = 'closed', 'waiting', status),
-            handoff_at = IF(status = 'waiting' AND handoff_at IS NULL, UTC_TIMESTAMP(3), handoff_at)
+            status = CASE WHEN status = 'closed' THEN 'waiting' ELSE status END,
+            handoff_at = CASE WHEN status IN ('closed', 'waiting') AND handoff_at IS NULL
+                              THEN clock_timestamp() ELSE handoff_at END
       WHERE business_id=? AND id=?`,
     [preview, businessId, sessionId],
   );
@@ -233,7 +236,7 @@ export async function touchForCustomer(db, businessId, sessionId, preview) {
 
 export async function touchForReply(db, businessId, sessionId, preview) {
   await db.execute(
-    `UPDATE web_chat_sessions SET last_message_at = UTC_TIMESTAMP(3), last_preview = ?
+    `UPDATE web_chat_sessions SET last_message_at = clock_timestamp(), last_preview = ?
       WHERE business_id=? AND id=?`,
     [preview, businessId, sessionId],
   );
@@ -243,7 +246,7 @@ export async function setStatus(db, businessId, sessionId, status, { assignedUse
   await db.execute(
     `UPDATE web_chat_sessions
         SET status = ?,
-            handoff_at = CASE WHEN ? = 'waiting' THEN UTC_TIMESTAMP(3)
+            handoff_at = CASE WHEN ? = 'waiting' THEN clock_timestamp()
                               WHEN ? = 'ai' THEN NULL ELSE handoff_at END,
             assigned_user_id = CASE WHEN ? = 'human' THEN ? WHEN ? = 'ai' THEN NULL
                                     ELSE assigned_user_id END
@@ -279,7 +282,7 @@ export async function listSessions(db, businessId, filter, limit) {
 
 export async function countSessions(db, businessId) {
   const [rows] = await db.execute(
-    `SELECT status, COUNT(*) AS count, COALESCE(SUM(staff_unread > 0), 0) AS unread
+    `SELECT status, COUNT(*) AS count, COALESCE(SUM((staff_unread > 0)::int), 0) AS unread
        FROM web_chat_sessions
       WHERE business_id=? AND last_message_at IS NOT NULL GROUP BY status`,
     [businessId],

@@ -302,10 +302,10 @@ export async function saveContent(db, m, actor, input, id = null) {
       } else {
         const [result] = await conn.execute(
           `INSERT INTO store_content (business_id, kind, slug, title, body, position)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
           [m.businessId, input.kind, slug, input.title, input.body, input.position],
         );
-        entryId = result.insertId;
+        entryId = String(result.insertId);
       }
       await audit(conn, m.businessId, actor, 'content.saved', 'store_content', entryId, {
         kind: input.kind,
@@ -329,7 +329,7 @@ export async function setContentStatus(db, m, actor, id, status) {
   await withTransaction(db, async (conn) => {
     const [result] = await conn.execute(
       `UPDATE store_content
-          SET status = ?, published_at = IF(? = 'published', COALESCE(published_at, CURRENT_TIMESTAMP(3)), NULL)
+          SET status = ?, published_at = CASE WHEN ? = 'published' THEN COALESCE(published_at, clock_timestamp()) END
         WHERE business_id = ? AND id = ?`,
       [status, status, m.businessId, id],
     );
@@ -480,7 +480,7 @@ export async function subscribe({ db, config, mailer, logger }, slug, input) {
       `INSERT INTO newsletter_subscribers
          (business_id, email, confirm_token_hash, confirm_expires_at, unsubscribe_token_hash)
        VALUES (?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE id = id`,
+       ON CONFLICT (business_id, lower(email)) DO NOTHING`,
       [
         store.businessId,
         input.email,
@@ -491,7 +491,7 @@ export async function subscribe({ db, config, mailer, logger }, slug, input) {
     );
     const [[row]] = await conn.execute(
       `SELECT id, status, unsubscribe_token_hash FROM newsletter_subscribers
-        WHERE business_id = ? AND email = ? FOR UPDATE`,
+        WHERE business_id = ? AND lower(email) = lower(?) FOR UPDATE`,
       [store.businessId, input.email],
     );
     if (row.status === 'subscribed') return false;
@@ -537,9 +537,9 @@ export async function confirmSubscription(db, slug, token) {
   const store = await requireStore(db, slug);
   const [result] = await db.execute(
     `UPDATE newsletter_subscribers
-        SET status = 'subscribed', subscribed_at = CURRENT_TIMESTAMP(3),
+        SET status = 'subscribed', subscribed_at = clock_timestamp(),
             confirm_token_hash = NULL, confirm_expires_at = NULL
-      WHERE business_id = ? AND confirm_token_hash = ? AND confirm_expires_at > CURRENT_TIMESTAMP(3)`,
+      WHERE business_id = ? AND confirm_token_hash = ? AND confirm_expires_at > clock_timestamp()`,
     [store.businessId, digest(token)],
   );
   if (!result.affectedRows) throw invalidLink();
@@ -548,9 +548,12 @@ export async function confirmSubscription(db, slug, token) {
 
 export async function unsubscribe(db, slug, token) {
   const store = await requireStore(db, slug);
+  // No status guard: unsubscribing again with the same link succeeds (idempotent);
+  // only an unknown token matches no row. Postgres counts the matched row even when
+  // the values are already set, so affectedRows is the existence check here.
   const [result] = await db.execute(
     `UPDATE newsletter_subscribers
-        SET status = 'unsubscribed', unsubscribed_at = COALESCE(unsubscribed_at, CURRENT_TIMESTAMP(3)),
+        SET status = 'unsubscribed', unsubscribed_at = COALESCE(unsubscribed_at, clock_timestamp()),
             confirm_token_hash = NULL, confirm_expires_at = NULL
       WHERE business_id = ? AND unsubscribe_token_hash = ?`,
     [store.businessId, digest(token)],

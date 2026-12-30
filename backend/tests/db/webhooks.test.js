@@ -70,7 +70,7 @@ async function seedChannel(businessId, pageId) {
   const [result] = await pool.execute(
     `INSERT INTO channels
        (business_id,platform,external_account_id,display_name,token_ciphertext,token_nonce,token_auth_tag)
-     VALUES (?,'facebook_messenger',?,?,?,?,?)`,
+     VALUES (?,'facebook_messenger',?,?,?,?,?) RETURNING id`,
     [businessId, pageId, 'Test Page', encrypted.ciphertext, encrypted.nonce, encrypted.authTag],
   );
   return { id: String(result.insertId), pageId };
@@ -255,7 +255,7 @@ describe('Meta webhook intake and durable worker', () => {
     expect((await signedPost(app, payload)).status).toBe(200);
     await pool.execute(
       `UPDATE meta_webhook_events
-          SET status='processing', lease_expires_at=DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 1 SECOND)
+          SET status='processing', lease_expires_at=clock_timestamp() - INTERVAL '1 second'
         WHERE provider_message_id='mid-restart'`,
     );
     expect(await processMetaWebhookBatch({ db: pool })).toMatchObject({ processed: 1 });
@@ -328,7 +328,7 @@ describe('Socket.IO authorization', () => {
       }
 
       await pool.execute(
-        `UPDATE sessions SET revoked_at=UTC_TIMESTAMP(3), revoked_reason='logout'
+        `UPDATE sessions SET revoked_at=clock_timestamp(), revoked_reason='logout'
           WHERE user_id=? AND revoked_at IS NULL`,
         [users.webhookOwnerA.id],
       );
@@ -516,7 +516,7 @@ describe('Messenger delivery and read receipts', () => {
     const [result] = await pool.execute(
       `INSERT INTO messages
          (business_id,conversation_id,external_message_id,direction,message_text,sent_at,delivery_status)
-       VALUES (?,?,?,'outbound',?,?,?)`,
+       VALUES (?,?,?,'outbound',?,?,?) RETURNING id`,
       [businessId, conversationId, `mid-${label}`, label, sentAt, status],
     );
     return String(result.insertId);

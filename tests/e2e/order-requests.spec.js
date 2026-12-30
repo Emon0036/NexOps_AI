@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { parseDatabaseConfig } from '../../backend/src/config/database.js';
+import { parseDatabaseUrl } from '../../backend/src/config/database.js';
 import { createDatabasePool } from '../../backend/src/db/pool.js';
 import { assertSafeTestDatabase } from '../../backend/src/db/testDatabaseGuard.js';
 import { AUTH_STATE, E2E_MAIL_DIR, SECOND_OWNER_STATE } from '../../playwright.config.js';
@@ -56,8 +56,8 @@ async function capture(page, name) {
 
 /** Two linked Pages. Linking one for real needs Meta, so the finished rows are written here. */
 async function seedPages(shopId, sourceId) {
-  const { config } = parseDatabaseConfig(process.env, 'TEST_DB_');
-  assertSafeTestDatabase(config, parseDatabaseConfig(process.env, 'DB_').config);
+  const { config } = parseDatabaseUrl(process.env, 'TEST_DATABASE_URL');
+  assertSafeTestDatabase(config, parseDatabaseUrl(process.env, 'DATABASE_URL').config);
   const pool = createDatabasePool(config);
   try {
     for (const [businessId, name, ref] of [
@@ -67,13 +67,13 @@ async function seedPages(shopId, sourceId) {
       const [channel] = await pool.execute(
         `INSERT INTO channels (business_id, platform, external_account_id, display_name,
             token_ciphertext, token_nonce, token_auth_tag)
-         VALUES (?, 'facebook_messenger', ?, ?, ?, ?, ?)`,
+         VALUES (?, 'facebook_messenger', ?, ?, ?, ?, ?) RETURNING id`,
         [businessId, `9${businessId}`, name, Buffer.from('x'), Buffer.alloc(12), Buffer.alloc(16)],
       );
       await pool.execute(
         `INSERT INTO store_page_links (store_business_id, channel_business_id, channel_id, ref_slug,
             linked_by_user_id, rights_verified_at, rights_expires_at)
-         SELECT ?, ?, ?, ?, user_id, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) + INTERVAL 30 DAY
+         SELECT ?, ?, ?, ?, user_id, clock_timestamp(), clock_timestamp() + INTERVAL '30 days'
            FROM business_members WHERE business_id = ? AND role = 'owner'`,
         [shopId, businessId, channel.insertId, ref, shopId],
       );

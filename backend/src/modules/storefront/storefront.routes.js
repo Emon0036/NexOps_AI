@@ -61,7 +61,7 @@ const actor = (req) => ({ userId: req.auth.userId, requestId: req.id });
  * publish products; public routes return strict DTOs for published content only.
  * Guest checkout (quote, order, track) is public too, behind the app-wide Origin and CSRF
  * checks, with its own per-IP limits and no caching.
- * @param {{ db: import('mysql2/promise').Pool, config: import('../../config/env.js').AppConfig }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, config: import('../../config/env.js').AppConfig }} deps
  */
 export function storefrontRoutes({ db, config, realtime }) {
   const base = '/businesses/:businessId/storefront';

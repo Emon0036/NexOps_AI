@@ -199,13 +199,13 @@ beforeAll(async () => {
   const [channel] = await pool.execute(
     `INSERT INTO channels (business_id, platform, external_account_id, display_name,
         token_ciphertext, token_nonce, token_auth_tag)
-     VALUES (?, 'facebook_messenger', '900001', 'Elora Page', ?, ?, ?)`,
+     VALUES (?, 'facebook_messenger', '900001', 'Elora Page', ?, ?, ?) RETURNING id`,
     [biz.elora, Buffer.from('x'), Buffer.alloc(12), Buffer.alloc(16)],
   );
   const [link] = await pool.execute(
     `INSERT INTO store_page_links (store_business_id, channel_business_id, channel_id, ref_slug,
         linked_by_user_id, rights_verified_at, rights_expires_at)
-     VALUES (?, ?, ?, 'elora', ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) + INTERVAL 30 DAY)`,
+     VALUES (?, ?, ?, 'elora', ?, clock_timestamp(), clock_timestamp() + INTERVAL '30 days') RETURNING id`,
     [biz.noksha, biz.elora, channel.insertId, userIds.owner],
   );
   pageLinkId = String(link.insertId);
@@ -232,9 +232,10 @@ const fail = (res, status, code) => {
 async function buyer(items, { verified = true, ...overrides } = {}) {
   const { client, email } = await shopper();
   if (verified)
-    await pool.execute('UPDATE customer_accounts SET email_verified_at = NOW(3) WHERE email = ?', [
-      email,
-    ]);
+    await pool.execute(
+      'UPDATE customer_accounts SET email_verified_at = clock_timestamp() WHERE email = ?',
+      [email],
+    );
   const placed = await order(client, items, overrides);
   const number = placed.order.orderNumber;
   return { client, email, number, id: await idOf(number) };
@@ -394,7 +395,7 @@ describe('return requests', () => {
     await deliver(b.id);
     expect((await mine(b)).canReturn).toBe(true);
     await pool.execute(
-      "UPDATE order_events SET created_at = created_at - INTERVAL 8 DAY WHERE order_id = ? AND to_value = 'delivered'",
+      "UPDATE order_events SET created_at = created_at - INTERVAL '8 days' WHERE order_id = ? AND to_value = 'delivered'",
       [b.id],
     );
     expect((await mine(b)).canReturn).toBe(false);
@@ -516,7 +517,9 @@ describe('order emails', () => {
       return row;
     };
     const makeDue = () =>
-      pool.execute('UPDATE order_notifications SET due_at = NOW(3) WHERE order_id = ?', [b.id]);
+      pool.execute('UPDATE order_notifications SET due_at = clock_timestamp() WHERE order_id = ?', [
+        b.id,
+      ]);
     await send({ mailer: broken });
     expect(await state()).toMatchObject({ state: 'queued', attempts: 1, outcome: 'ECONNREFUSED' });
     await send();
@@ -532,9 +535,10 @@ describe('order emails', () => {
 
     const c = await buyer([line('linen-shirt')]);
     for (let i = 0; i < 6; i += 1) {
-      await pool.execute('UPDATE order_notifications SET due_at = NOW(3) WHERE order_id = ?', [
-        c.id,
-      ]);
+      await pool.execute(
+        'UPDATE order_notifications SET due_at = clock_timestamp() WHERE order_id = ?',
+        [c.id],
+      );
       await send({ mailer: broken });
     }
     const [[last]] = await pool.execute(
@@ -639,7 +643,7 @@ describe('order filters and Page history', () => {
     // The Page is disconnected and linked again: old receipts and reports keep their source.
     const receipt = await mine(viaPage);
     await pool.execute(
-      'UPDATE store_page_links SET revoked_at = NOW(3), revoked_by_user_id = ? WHERE id = ?',
+      'UPDATE store_page_links SET revoked_at = clock_timestamp(), revoked_by_user_id = ? WHERE id = ?',
       [userIds.owner, pageLinkId],
     );
     expect(await mine(viaPage)).toEqual(receipt);
@@ -669,17 +673,17 @@ describe('Messenger collection links', () => {
       [collection.id, listing['EL-OUD']],
     );
     const [contact] = await pool.execute(
-      "INSERT INTO channel_contacts (business_id, channel_id, external_user_id) VALUES (?, ?, 'psid-1')",
+      "INSERT INTO channel_contacts (business_id, channel_id, external_user_id) VALUES (?, ?, 'psid-1') RETURNING id",
       [biz.elora, channelId],
     );
     const [thread] = await pool.execute(
       `INSERT INTO conversations (business_id, channel_id, contact_id, external_conversation_id, last_message_at)
-       VALUES (?, ?, ?, 'thread-1', NOW(3))`,
+       VALUES (?, ?, ?, 'thread-1', clock_timestamp()) RETURNING id`,
       [biz.elora, channelId, contact.insertId],
     );
     await pool.execute(
       `INSERT INTO messages (business_id, conversation_id, external_message_id, direction, message_text, sender_name, sent_at, delivery_status)
-       VALUES (?, ?, 'mid-1', 'inbound', 'Do you have an Eid collection?', 'Shopper', NOW(3), 'received')`,
+       VALUES (?, ?, 'mid-1', 'inbound', 'Do you have an Eid collection?', 'Shopper', clock_timestamp(), 'received')`,
       [biz.elora, thread.insertId],
     );
     const context = () =>
@@ -692,7 +696,7 @@ describe('Messenger collection links', () => {
       );
     // This Page promotes nothing of the store in Messenger yet.
     expect((await context()).links.has(ref)).toBe(false);
-    await link(1, null);
+    await link(true, null);
     const built = await context();
     expect(built.context.collections).toEqual([{ ref, name: 'Eid Edit', hasStoreLink: true }]);
     expect(built.links.get(ref).path).toBe(

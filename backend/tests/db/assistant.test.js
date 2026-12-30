@@ -78,7 +78,7 @@ async function as(name) {
 async function product(businessId, name, sku, { stock, low = 5, status = 'active', cost }) {
   const [result] = await pool.execute(
     `INSERT INTO products (business_id,name,sku,category,price,cost,stock_qty,low_stock_at,status)
-     VALUES (?,?,?,?,?,?,?,?,?)`,
+     VALUES (?,?,?,?,?,?,?,?,?) RETURNING id`,
     [businessId, name, sku, 'Perfume', '1850.00', cost ?? '777.77', stock, low, status],
   );
   return String(result.insertId);
@@ -87,9 +87,9 @@ async function product(businessId, name, sku, { stock, low = 5, status = 'active
 async function acceptDisclosure(businessId, enabled = false) {
   await pool.execute(
     `INSERT INTO ai_settings (business_id, enabled, disclosure_accepted_at)
-     VALUES (?, ?, UTC_TIMESTAMP(3))
-     ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),
-       disclosure_accepted_at=COALESCE(disclosure_accepted_at, VALUES(disclosure_accepted_at))`,
+     VALUES (?, ?, clock_timestamp())
+     ON CONFLICT (business_id) DO UPDATE SET enabled=EXCLUDED.enabled,
+       disclosure_accepted_at=COALESCE(ai_settings.disclosure_accepted_at, EXCLUDED.disclosure_accepted_at)`,
     [businessId, enabled],
   );
 }
@@ -323,7 +323,7 @@ describe('Owner inventory assistant', () => {
     );
 
     const [[used]] = await pool.execute(
-      `SELECT COUNT(*) AS count FROM ai_usage WHERE business_id=? AND created_at >= UTC_DATE()`,
+      `SELECT COUNT(*) AS count FROM ai_usage WHERE business_id=? AND created_at >= (clock_timestamp() AT TIME ZONE 'UTC')::date`,
       [biz.a],
     );
     buildApp({ AI_DAILY_BUSINESS_LIMIT: String(Number(used.count)) });
@@ -361,7 +361,7 @@ describe('Business copilot', () => {
     await acceptDisclosure(biz.a);
     const owner = await as('asOwnerA');
     const [customer] = await pool.execute(
-      "INSERT INTO customers (business_id,name) VALUES (?,'Private Buyer')",
+      "INSERT INTO customers (business_id,name) VALUES (?,'Private Buyer') RETURNING id",
       [biz.a],
     );
     for (const [index, [status, payment, time]] of [
@@ -376,7 +376,7 @@ describe('Business copilot', () => {
     ].entries()) {
       const [order] = await pool.execute(
         `INSERT INTO orders (business_id,customer_id,order_number,status,payment_status,subtotal,discount,delivery_fee,total,created_at)
- VALUES (?,?,?,?,?,100.50,10.25,5,95.25,?)`,
+ VALUES (?,?,?,?,?,100.50,10.25,5,95.25,?) RETURNING id`,
         [biz.a, customer.insertId, 'CP-' + index, status, payment, time ?? '2025-01-02 08:00:00'],
       );
       await pool.execute(
@@ -436,7 +436,7 @@ describe('Business copilot', () => {
   });
   it('returns figures without opt-in or remaining quota, without a provider call', async () => {
     await pool.execute(
-      'UPDATE ai_settings SET disclosure_accepted_at=NULL,enabled=0 WHERE business_id=?',
+      'UPDATE ai_settings SET disclosure_accepted_at=NULL,enabled=FALSE WHERE business_id=?',
       [biz.b],
     );
     const b = await as('asOwnerB');
@@ -445,7 +445,7 @@ describe('Business copilot', () => {
     await acceptDisclosure(biz.a);
     buildApp({ AI_DAILY_BUSINESS_LIMIT: '1' });
     await pool.execute(
-      "INSERT INTO ai_quota_days (business_id,day,scope,used) VALUES (?,UTC_DATE(),'all',1) ON DUPLICATE KEY UPDATE used=1",
+      "INSERT INTO ai_quota_days (business_id,day,scope,used) VALUES (?,(clock_timestamp() AT TIME ZONE 'UTC')::date,'all',1) ON CONFLICT (business_id,day,scope) DO UPDATE SET used=1",
       [biz.a],
     );
     const owner = await as('asOwnerA');

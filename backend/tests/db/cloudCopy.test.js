@@ -28,7 +28,7 @@ import {
 let pool;
 let business;
 const dir = mkdtempSync(join(tmpdir(), 'nexops-cloud-'));
-const dump = join(dir, 'copy.sql');
+const dump = join(dir, 'copy.dump');
 const NAME = "O'Neil; ৳ দোকান\nline two \\ 🧵";
 
 async function addAsset(key, bytes) {
@@ -42,10 +42,10 @@ async function addAsset(key, bytes) {
 beforeAll(async () => {
   pool = createTestPool();
   await freshMigratedDatabase(pool);
-  const [row] = await pool.execute('INSERT INTO businesses (name, category) VALUES (?, ?)', [
-    NAME,
-    'Retail',
-  ]);
+  const [row] = await pool.execute(
+    'INSERT INTO businesses (name, category) VALUES (?, ?) RETURNING id',
+    [NAME, 'Retail'],
+  );
   business = row.insertId;
 });
 afterAll(async () => {
@@ -125,11 +125,12 @@ describe('copying a database', () => {
     expect(counts.get('businesses')).toBe(2);
   });
 
-  it('undoes everything when a statement fails or the counts are rejected', async () => {
+  it('undoes everything when the dump is damaged or the counts are rejected', async () => {
     await resetTestDatabase(pool);
-    const broken = join(dir, 'broken.sql');
-    const text = readFileSync(dump, 'utf8');
-    writeFileSync(broken, text.replace('-- Dump completed', 'BROKEN;\n-- Dump completed'));
+    // pg_dump custom format is binary: a truncated copy must be refused, not half-loaded.
+    const broken = join(dir, 'broken.dump');
+    const bytes = readFileSync(dump);
+    writeFileSync(broken, bytes.subarray(0, Math.floor(bytes.length / 2)));
     await expect(loadIntoEmptyDatabase(pool, broken)).rejects.toThrow();
     expect((await tableCounts(pool)).size).toBe(0);
     await expect(

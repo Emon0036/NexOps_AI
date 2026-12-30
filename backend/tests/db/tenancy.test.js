@@ -92,10 +92,10 @@ beforeAll(async () => {
     ['b', 'active'],
     ['archived', 'archived'],
   ]) {
-    const [r] = await pool.execute('INSERT INTO businesses (name, status) VALUES (?, ?)', [
-      `Shop ${key}`,
-      status,
-    ]);
+    const [r] = await pool.execute(
+      'INSERT INTO businesses (name, status) VALUES (?, ?) RETURNING id',
+      [`Shop ${key}`, status],
+    );
     biz[key] = String(r.insertId);
   }
   const member = (b, u, role, status = 'active') =>
@@ -127,7 +127,7 @@ describe('tenant guards (fixture routes)', () => {
     expect((await request(app).get('/api/v1/businesses/999999/probe')).status).toBe(401);
   });
 
-  it('lets a member in with the role loaded from MySQL', async () => {
+  it('lets a member in with the role loaded from Postgres', async () => {
     const owner = await signIn(users.ownerA.email);
     const res = await owner.get(`/api/v1/businesses/${biz.a}/probe`);
     expect(res.status).toBe(200);

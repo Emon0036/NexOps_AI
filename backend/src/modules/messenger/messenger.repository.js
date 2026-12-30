@@ -77,7 +77,7 @@ export async function upsertVerifiedPage(conn, { businessId, pageId, displayName
   const [result] = await conn.execute(
     `INSERT INTO channels
        (business_id,platform,external_account_id,display_name,token_ciphertext,token_nonce,token_auth_tag)
-     VALUES (?,'facebook_messenger',?,?,?,?,?)`,
+     VALUES (?,'facebook_messenger',?,?,?,?,?) RETURNING id`,
     [businessId, pageId, displayName, encrypted.ciphertext, encrypted.nonce, encrypted.authTag],
   );
   return String(result.insertId);
@@ -94,7 +94,7 @@ export async function disconnectChannel(conn, businessId, channelId) {
 
 export async function touchChannelSync(conn, businessId, channelId) {
   await conn.execute(
-    `UPDATE channels SET last_synced_at=UTC_TIMESTAMP(3), last_scan_attempt_at=UTC_TIMESTAMP(3)
+    `UPDATE channels SET last_synced_at=clock_timestamp(), last_scan_attempt_at=clock_timestamp()
       WHERE business_id=? AND id=? AND status='connected'`,
     [businessId, channelId],
   );
@@ -141,7 +141,7 @@ export async function listDueAutoScanChannels(db, dueBefore, limit = 20, busines
  */
 export async function claimAutoScanChannel(db, businessId, channelId, dueBefore) {
   const [result] = await db.execute(
-    `UPDATE channels SET last_scan_attempt_at=UTC_TIMESTAMP(3)
+    `UPDATE channels SET last_scan_attempt_at=clock_timestamp()
       WHERE business_id=? AND id=? AND status='connected' AND scan_mode='auto'
         AND (last_scan_attempt_at IS NULL OR last_scan_attempt_at<=?)`,
     [businessId, channelId, dueBefore],
@@ -176,7 +176,9 @@ export async function upsertContact(conn, businessId, channelId, contact) {
   await conn.execute(
     `INSERT INTO channel_contacts (business_id,channel_id,external_user_id,display_name)
      VALUES (?,?,?,?)
-     ON DUPLICATE KEY UPDATE display_name=IF(VALUES(display_name)='Messenger user', display_name, VALUES(display_name))`,
+     ON CONFLICT (business_id, channel_id, external_user_id) DO UPDATE SET
+       display_name=CASE WHEN EXCLUDED.display_name='Messenger user'
+         THEN channel_contacts.display_name ELSE EXCLUDED.display_name END`,
     [businessId, channelId, contact.id, contact.name],
   );
   const [rows] = await conn.execute(
@@ -231,7 +233,7 @@ export async function upsertConversation(conn, businessId, channelId, contactId,
   const [result] = await conn.execute(
     `INSERT INTO conversations
        (business_id,channel_id,contact_id,external_conversation_id,last_message_at)
-     VALUES (?,?,?,?,?)`,
+     VALUES (?,?,?,?,?) RETURNING id`,
     [businessId, channelId, contactId, conversation.id, conversation.updatedAt],
   );
   return String(result.insertId);
@@ -243,9 +245,11 @@ export async function upsertMessage(conn, businessId, conversationId, message) {
        (business_id,conversation_id,external_message_id,direction,message_text,sender_name,
         sent_at,delivery_status)
      VALUES (?,?,?,?,?,?,?,?)
-     ON DUPLICATE KEY UPDATE message_text=VALUES(message_text),sender_name=VALUES(sender_name),
-       sent_at=VALUES(sent_at),
-       delivery_status=IF(delivery_status IN ('delivered','read'),delivery_status,VALUES(delivery_status))`,
+     ON CONFLICT (business_id, conversation_id, external_message_id) DO UPDATE SET
+       message_text=EXCLUDED.message_text,sender_name=EXCLUDED.sender_name,
+       sent_at=EXCLUDED.sent_at,
+       delivery_status=CASE WHEN messages.delivery_status IN ('delivered','read')
+         THEN messages.delivery_status ELSE EXCLUDED.delivery_status END`,
     [
       businessId,
       conversationId,
@@ -272,9 +276,9 @@ export async function listConversations(db, businessId, { status, search, limit 
         AND unread.direction='inbound' AND unread.read_at IS NULL)`);
   }
   if (search) {
-    clauses.push(`(cc.display_name LIKE ? OR EXISTS (
+    clauses.push(`(cc.display_name ILIKE ? OR EXISTS (
       SELECT 1 FROM messages searched WHERE searched.business_id=c.business_id
-        AND searched.conversation_id=c.id AND searched.message_text LIKE ?))`);
+        AND searched.conversation_id=c.id AND searched.message_text ILIKE ?))`);
     params.push(containsPattern(search), containsPattern(search));
   }
   const [rows] = await db.execute(
@@ -288,21 +292,21 @@ export async function listConversations(db, businessId, { status, search, limit 
            AND unknown.direction='outbound' AND unknown.unknown_reviewed_at IS NULL
            AND (unknown.delivery_status='unknown'
              OR (unknown.delivery_status='pending'
-               AND unknown.sent_at < UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE)))
+               AND unknown.sent_at < clock_timestamp() - INTERVAL '5 minutes')))
          AS has_unknown_delivery,
        (SELECT unknown.message_text FROM messages unknown
          WHERE unknown.business_id=c.business_id AND unknown.conversation_id=c.id
            AND unknown.direction='outbound' AND unknown.unknown_reviewed_at IS NULL
            AND (unknown.delivery_status='unknown'
              OR (unknown.delivery_status='pending'
-               AND unknown.sent_at < UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE))
+               AND unknown.sent_at < clock_timestamp() - INTERVAL '5 minutes'))
          ORDER BY unknown.sent_at, unknown.id LIMIT 1) AS unknown_delivery_text,
        (SELECT unknown.sent_at FROM messages unknown
          WHERE unknown.business_id=c.business_id AND unknown.conversation_id=c.id
            AND unknown.direction='outbound' AND unknown.unknown_reviewed_at IS NULL
            AND (unknown.delivery_status='unknown'
              OR (unknown.delivery_status='pending'
-               AND unknown.sent_at < UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE))
+               AND unknown.sent_at < clock_timestamp() - INTERVAL '5 minutes'))
          ORDER BY unknown.sent_at, unknown.id LIMIT 1) AS unknown_delivery_at,
        (SELECT m.message_text FROM messages m
          WHERE m.business_id=c.business_id AND m.conversation_id=c.id
@@ -349,7 +353,7 @@ export async function findOutgoingByRequestId(conn, businessId, conversationId, 
 
 export async function markInboundRead(conn, businessId, conversationId) {
   await conn.execute(
-    `UPDATE messages SET read_at=UTC_TIMESTAMP(3)
+    `UPDATE messages SET read_at=clock_timestamp()
       WHERE business_id=? AND conversation_id=? AND direction='inbound' AND read_at IS NULL`,
     [businessId, conversationId],
   );
@@ -387,7 +391,7 @@ export async function insertPendingMessage(
     `INSERT INTO messages
        (business_id,conversation_id,client_request_id,direction,message_text,sender_name,author_kind,
         sent_at,delivery_status)
-     VALUES (?,?,?,'outbound',?,?,?,UTC_TIMESTAMP(3),'pending')`,
+     VALUES (?,?,?,'outbound',?,?,?,clock_timestamp(),'pending') RETURNING id`,
     [businessId, conversationId, requestId, text, senderName, authorKind],
   );
   return String(result.insertId);
@@ -422,22 +426,22 @@ export async function hasUnknownDelivery(conn, businessId, conversationId) {
          AND unknown_reviewed_at IS NULL
          AND (delivery_status='unknown'
            OR (delivery_status='pending'
-             AND sent_at < UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE))) AS has_unknown`,
+             AND sent_at < clock_timestamp() - INTERVAL '5 minutes'))) AS has_unknown`,
     [businessId, conversationId],
   );
-  // EXISTS is a big-number string ('0'/'1') under bigNumberStrings; Boolean('0') is true.
+  // EXISTS is a pg boolean; Number(true)===1 and Number(false)===0, so this also held for MySQL's '0'/'1'.
   return Number(rows[0]?.has_unknown) === 1;
 }
 
 export async function acknowledgeUnknownDelivery(conn, businessId, conversationId, userId) {
   const [result] = await conn.execute(
     `UPDATE messages
-        SET unknown_reviewed_at=UTC_TIMESTAMP(3), unknown_reviewed_by=?
+        SET unknown_reviewed_at=clock_timestamp(), unknown_reviewed_by=?
       WHERE business_id=? AND conversation_id=? AND direction='outbound'
         AND unknown_reviewed_at IS NULL
         AND (delivery_status='unknown'
           OR (delivery_status='pending'
-            AND sent_at < UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE))`,
+            AND sent_at < clock_timestamp() - INTERVAL '5 minutes'))`,
     [userId, businessId, conversationId],
   );
   return result.affectedRows;

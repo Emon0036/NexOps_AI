@@ -137,7 +137,7 @@ beforeAll(async () => {
   businesses.other = await createBusiness(await signIn('oauthOther'), 'Other OAuth Shop');
   businesses.demoted = await createBusiness(await signIn('oauthDemoted'), 'Demoted Shop');
   await pool.execute(
-    'INSERT INTO business_members (business_id,user_id,role,status) VALUES (?,?,"manager","active")',
+    "INSERT INTO business_members (business_id,user_id,role,status) VALUES (?,?,'manager','active')",
     [businesses.shop, users.oauthManager.id],
   );
 }, 60_000);
@@ -276,7 +276,7 @@ describe('Meta OAuth callback', () => {
     const owner = await signIn('oauthOwner');
     const expired = await start(owner);
     await pool.execute(
-      `UPDATE meta_oauth_flows SET expires_at=UTC_TIMESTAMP(3) - INTERVAL 1 SECOND
+      `UPDATE meta_oauth_flows SET expires_at=clock_timestamp() - INTERVAL '1 second'
         WHERE status='pending' AND user_id=?`,
       [users.oauthOwner.id],
     );
@@ -395,7 +395,7 @@ describe('Meta OAuth callback', () => {
     ]);
     expect(rows[0].pages_ciphertext.toString('utf8')).not.toContain(pageToken(page.id));
     const [audit] = await pool.execute(
-      `SELECT CAST(safe_metadata AS CHAR) AS metadata FROM audit_logs WHERE business_id=?`,
+      `SELECT safe_metadata::text AS metadata FROM audit_logs WHERE business_id=?`,
       [businesses.shop],
     );
     expect(JSON.stringify(audit)).not.toContain('token-fixture');
@@ -530,7 +530,7 @@ describe('Meta OAuth Page selection', () => {
     const owner = await signIn('oauthOwner');
     const body = await authorize(owner, [newPage()]);
     await pool.execute(
-      `UPDATE meta_oauth_flows SET expires_at=UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE id=?`,
+      `UPDATE meta_oauth_flows SET expires_at=clock_timestamp() - INTERVAL '1 second' WHERE id=?`,
       [body.flowId],
     );
     const res = await owner.post(
@@ -559,12 +559,12 @@ describe('Meta OAuth Page selection', () => {
 
   it('cleans expired flows when a new one starts', async () => {
     await pool.execute(
-      `UPDATE meta_oauth_flows SET expires_at=UTC_TIMESTAMP(3) - INTERVAL 2 DAY
+      `UPDATE meta_oauth_flows SET expires_at=clock_timestamp() - INTERVAL '2 days'
         WHERE status IN ('completed','declined','failed','expired')`,
     );
     await start(await signIn('oauthOwner'));
     const [[{ old }]] = await pool.execute(
-      `SELECT COUNT(*) AS old FROM meta_oauth_flows WHERE expires_at <= UTC_TIMESTAMP(3) - INTERVAL 1 DAY`,
+      `SELECT COUNT(*) AS old FROM meta_oauth_flows WHERE expires_at <= clock_timestamp() - INTERVAL '1 day'`,
     );
     expect(Number(old)).toBe(0);
   });

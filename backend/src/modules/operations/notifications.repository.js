@@ -15,7 +15,7 @@ export async function enqueue(conn, businessId, orderId, eventKey) {
     `INSERT INTO order_notifications (business_id, order_id, event_key)
      SELECT o.business_id, o.id, ? FROM orders o
       WHERE o.business_id = ? AND o.id = ? AND o.customer_account_id IS NOT NULL
-     ON DUPLICATE KEY UPDATE order_notifications.id = order_notifications.id`,
+     ON CONFLICT (order_id, event_key) DO NOTHING`,
     [eventKey, businessId, orderId],
   );
 }
@@ -24,24 +24,24 @@ export async function enqueue(conn, businessId, orderId, eventKey) {
 export async function claimDue(conn) {
   const [rows] = await conn.execute(
     `SELECT id, business_id, order_id, event_key, attempts, created_at,
-            created_at < CURRENT_TIMESTAMP(3) - INTERVAL ${STALE_DAYS} DAY AS stale
+            created_at < clock_timestamp() - make_interval(days => ${STALE_DAYS}) AS stale
        FROM order_notifications
-      WHERE state IN ('queued', 'sending') AND due_at <= CURRENT_TIMESTAMP(3)
+      WHERE state IN ('queued', 'sending') AND due_at <= clock_timestamp()
       ORDER BY due_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`,
   );
   const row = rows[0];
   if (!row) return null;
   await conn.execute(
     `UPDATE order_notifications SET state = 'sending', attempts = attempts + 1,
-            due_at = CURRENT_TIMESTAMP(3) + INTERVAL ${LEASE_SECONDS} SECOND WHERE id = ?`,
+            due_at = clock_timestamp() + make_interval(secs => ${LEASE_SECONDS}) WHERE id = ?`,
     [row.id],
   );
-  return { ...row, attempts: Number(row.attempts) + 1, stale: Boolean(Number(row.stale)) };
+  return { ...row, attempts: Number(row.attempts) + 1, stale: Boolean(row.stale) };
 }
 
 export async function finish(db, id, state, outcome = null) {
   await db.execute(
-    `UPDATE order_notifications SET state = ?, outcome = ?, finished_at = CURRENT_TIMESTAMP(3)
+    `UPDATE order_notifications SET state = ?, outcome = ?, finished_at = clock_timestamp()
       WHERE id = ? AND state = 'sending'`,
     [state, outcome, id],
   );
@@ -50,7 +50,7 @@ export async function finish(db, id, state, outcome = null) {
 export async function retryLater(db, id, delaySeconds, outcome) {
   await db.execute(
     `UPDATE order_notifications SET state = 'queued', outcome = ?,
-            due_at = CURRENT_TIMESTAMP(3) + INTERVAL ? SECOND
+            due_at = clock_timestamp() + make_interval(secs => ?)
       WHERE id = ? AND state = 'sending'`,
     [outcome, String(delaySeconds), id],
   );

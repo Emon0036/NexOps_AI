@@ -71,8 +71,12 @@ beforeAll(async () => {
   );
   admin = (body) => owner.post(path(a), body);
   const [row] = await db.execute(
-    "INSERT INTO products(business_id,name,sku,price,cost,stock_qty) VALUES (?,'Scarf','S-1',199,40,5),(?,'Other','S-1',88,70,20)",
-    [a, b],
+    "INSERT INTO products(business_id,name,sku,price,cost,stock_qty) VALUES (?,'Scarf','S-1',199,40,5) RETURNING id",
+    [a],
+  );
+  await db.execute(
+    "INSERT INTO products(business_id,name,sku,price,cost,stock_qty) VALUES (?,'Other','S-1',88,70,20)",
+    [b],
   );
   product = row.insertId;
 }, 30000);
@@ -224,16 +228,16 @@ it('authenticates tenant-bound custom orders, backs off on stock failure and res
   expect((await sendCustom(c, { ...data, status: 'completed' })).status).toBe(409);
   await batch();
   const [[event]] = await db.query(
-    "SELECT id,attempts,failure,state,due>UTC_TIMESTAMP(3) AS waiting FROM external_events WHERE remote_id='Z1'",
+    "SELECT id,attempts,failure,state,due>clock_timestamp() AS waiting FROM external_events WHERE remote_id='Z1'",
   );
   expect(event).toMatchObject({
     failure: 'INSUFFICIENT_STOCK',
     attempts: 1,
     state: 'queued',
-    waiting: '1',
+    waiting: true,
   });
   await db.execute('UPDATE products SET stock_qty=8 WHERE id=?', [product]);
-  await db.execute('UPDATE external_events SET due=UTC_TIMESTAMP(3) WHERE id=?', [event.id]);
+  await db.execute('UPDATE external_events SET due=clock_timestamp() WHERE id=?', [event.id]);
   await batch();
   expect((await sendCustom(c, data)).body.duplicate).toBe(true);
   const [[item]] = await db.execute('SELECT stock_qty FROM products WHERE id=?', [product]);

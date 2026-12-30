@@ -59,9 +59,10 @@ export function createLocalMediaStorage(dir) {
 }
 
 /**
- * Database driver (table media_blobs, migration 0033) for hosts without a permanent disk. Images
+ * Database driver (table media_blobs, migration 0033; data is Postgres bytea, returned by
+ * the adapter as a Buffer) for hosts without a permanent disk. Images
  * then live and are backed up with the rest of the data.
- * @param {import('mysql2/promise').Pool} db
+ * @param {import('../../db/pool.js').PgPool} db
  * @returns {MediaStorage}
  */
 export function createDatabaseMediaStorage(db) {
@@ -85,7 +86,7 @@ export function createDatabaseMediaStorage(db) {
 /**
  * Creates the configured media storage driver.
  * @param {import('../../config/env.js').MediaConfig} media
- * @param {import('mysql2/promise').Pool} [db]  Needed by the 'database' driver.
+ * @param {import('../../db/pool.js').PgPool} [db]  Needed by the 'database' driver.
  * @returns {MediaStorage}
  */
 export function createMediaStorage(media, db) {

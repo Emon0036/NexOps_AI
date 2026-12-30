@@ -7,16 +7,17 @@
  *   npm run cloud:backup                      save the cloud database to a file on this computer
  *   npm run cloud:restore -- --file=<backup>  load a backup into an empty cloud database
  *
- * The cloud settings (CLOUD_DB_*) live in backend/.env.cloud, apart from the DB_* settings that
+ * The cloud setting (CLOUD_DATABASE_URL, the DIRECT Neon string) lives in backend/.env.cloud,
+ * apart from the DATABASE_URL setting that
  * `npm run dev` uses, so development always stays on the local database. The local database is
  * only ever read here, and a cloud database that holds data is never overwritten.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, parseEnv } from 'node:util';
-import { parseDatabaseConfig } from '../src/config/database.js';
+import { isLoopbackHost, parseDatabaseUrl } from '../src/config/database.js';
 import { DEFAULT_MEDIA_DIR } from '../src/config/env.js';
 import { countPendingMigrations, MigrationError, runMigrations } from '../src/db/migrator.js';
 import { createDatabasePool } from '../src/db/pool.js';
@@ -40,8 +41,8 @@ function readEnv(name) {
   return existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : null;
 }
 
-function database(source, prefix, fileName) {
-  const { config, issues } = parseDatabaseConfig(source, prefix);
+function database(source, variable, fileName) {
+  const { config, issues } = parseDatabaseUrl(source, variable);
   if (!config) {
     throw new TransferError(`please check backend/${fileName}:\n  - ${issues.join('\n  - ')}`);
   }
@@ -55,20 +56,27 @@ function cloudSettings() {
       'backend/.env.cloud does not exist yet. Copy backend/.env.cloud.example to that name and fill it in',
     );
   }
-  const ca = env.CLOUD_DB_CA_PATH;
-  if (ca && !isAbsolute(ca)) env.CLOUD_DB_CA_PATH = join(BACKEND, ca);
-  const config = database(env, 'CLOUD_DB_', '.env.cloud');
-  if (config.sslMode !== 'verify' || !config.caPath) {
-    throw new TransferError('CLOUD_DB_SSL_MODE must be verify, with CLOUD_DB_CA_PATH set');
+  const config = database(env, 'CLOUD_DATABASE_URL', '.env.cloud');
+  if (config.sslMode !== 'verify-full' || isLoopbackHost(config.host)) {
+    throw new TransferError(
+      'CLOUD_DATABASE_URL must be the remote Neon direct string with sslmode=verify-full',
+    );
   }
-  const local = parseDatabaseConfig(localEnv(), 'DB_').config;
+  if (config.host.includes('-pooler')) {
+    throw new TransferError(
+      'CLOUD_DATABASE_URL is the pooled string; use the direct string (no "-pooler") for pg_dump/restore',
+    );
+  }
+  const local = parseDatabaseUrl(localEnv(), 'DATABASE_URL').config;
   if (
     local &&
     local.host.toLowerCase() === config.host.toLowerCase() &&
     local.port === config.port &&
     local.database.toLowerCase() === config.database.toLowerCase()
   ) {
-    throw new TransferError('CLOUD_DB_* and DB_* point to the same database; keep them separate');
+    throw new TransferError(
+      'CLOUD_DATABASE_URL and DATABASE_URL point to the same database; keep them separate',
+    );
   }
   return { config, backupDir: resolve(BACKEND, env.BACKUP_DIR || '../../db-backups') };
 }
@@ -87,8 +95,7 @@ async function status(pool) {
   }
   const pending = await countPendingMigrations(pool);
   const [[size]] = await pool.query(
-    `SELECT ROUND(SUM(data_length + index_length) / 1000000, 1) AS mb
-       FROM information_schema.tables WHERE table_schema = DATABASE()`,
+    'SELECT ROUND(pg_database_size(current_database()) / 1000000.0, 1) AS mb',
   );
   say('connected securely');
   say(
@@ -100,7 +107,7 @@ async function status(pool) {
     if (counts.has(table))
       say(`${counts.get(table)} ${table === 'media_blobs' ? 'photos' : table}`);
   }
-  say(`about ${size.mb} MB used`);
+  say(`about ${size.mb} MB used (Neon free plan allows about 1000 MB; photos count too)`);
 }
 
 async function finishLoad(pool) {
@@ -110,8 +117,12 @@ async function finishLoad(pool) {
 
 async function copy(pool, backupDir) {
   const env = localEnv();
-  const source = database(env, 'DB_', '.env');
-  const file = join(backupDir, `local-before-cloud-copy-${stamp()}.sql`);
+  const source = database(
+    env,
+    env.DIRECT_DATABASE_URL ? 'DIRECT_DATABASE_URL' : 'DATABASE_URL',
+    '.env',
+  );
+  const file = join(backupDir, `local-before-cloud-copy-${stamp()}.dump`);
   const localPool = createDatabasePool(source);
   let before;
   let after;
@@ -148,7 +159,7 @@ const COMMANDS = {
   status: ({ pool }) => status(pool),
   copy: ({ pool, backupDir }) => copy(pool, backupDir),
   async backup({ config, backupDir }) {
-    const file = join(backupDir, `cloud-${stamp()}.sql`);
+    const file = join(backupDir, `cloud-${stamp()}.dump`);
     await dumpDatabase(config, file);
     say(`backup saved: ${file} (${await sizeOf(file)}). It holds customer data; keep it private`);
   },

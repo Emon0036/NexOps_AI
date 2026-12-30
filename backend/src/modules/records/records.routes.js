@@ -16,7 +16,7 @@ const actor = (req) => ({ userId: req.auth.userId, requestId: req.id });
 /**
  * Lists of registered accounts, cancellations, sold and defective products, and their downloads.
  * All of them name people or whole-business figures, so agents and viewers are refused.
- * @param {{ db: import('mysql2/promise').Pool }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool }} deps
  */
 export function recordsRoutes({ db }) {
   const base = '/businesses/:businessId';

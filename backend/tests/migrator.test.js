@@ -152,7 +152,8 @@ describe('countPendingMigrations', () => {
         throw Object.assign(new Error(code), { code });
       },
     });
-    expect(await countPendingMigrations(failing('ER_NO_SUCH_TABLE'), dir)).toBe(2);
+    // A missing history table is SQLSTATE 42P01 in Postgres.
+    expect(await countPendingMigrations(failing('42P01'), dir)).toBe(2);
     await expect(countPendingMigrations(failing('ECONNREFUSED'), dir)).rejects.toThrow();
   });
 });

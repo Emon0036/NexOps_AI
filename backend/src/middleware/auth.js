@@ -11,7 +11,7 @@ const unauthenticated = () => new AppError(401, 'UNAUTHENTICATED', 'Sign in to c
 /**
  * Authenticates the request from the access-token cookie: verifies the JWT, then confirms in
  * MySQL that the session is still active and the user is still enabled. Sets `req.auth`.
- * @param {{ db: import('mysql2/promise').Pool, config: import('../config/env.js').AppConfig }} deps
+ * @param {{ db: import('../db/pool.js').PgPool, config: import('../config/env.js').AppConfig }} deps
  */
 export function requireAuth({ db, config }) {
   const { access } = cookieNames(config.auth);
@@ -35,7 +35,7 @@ export function requireAuth({ db, config }) {
  * an ACTIVE business. Anything else answers 404, so the existence of other businesses is never
  * revealed. Sets `req.membership = { businessId, role }`. Never reads business or role from the
  * body, query or token.
- * @param {{ db: import('mysql2/promise').Pool }} deps
+ * @param {{ db: import('../db/pool.js').PgPool }} deps
  */
 export function resolveBusinessMembership({ db }) {
   return async function loadMembership(req, res, next) {

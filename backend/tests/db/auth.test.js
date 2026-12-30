@@ -113,12 +113,12 @@ describe('registration', () => {
     const { res } = await registered();
     const refresh = setCookie(res, 'nexops_refresh').value;
     const [[row]] = await pool.execute(
-      'SELECT HEX(refresh_token_hash) AS h FROM sessions WHERE user_id = ?',
+      "SELECT encode(refresh_token_hash, 'hex') AS h FROM sessions WHERE user_id = ?",
       [res.body.user.id],
     );
     const { createHash } = await import('node:crypto');
-    expect(row.h).toBe(createHash('sha256').update(refresh).digest('hex').toUpperCase());
-    expect(row.h).not.toContain(Buffer.from(refresh).toString('hex').toUpperCase());
+    expect(row.h).toBe(createHash('sha256').update(refresh).digest('hex'));
+    expect(row.h).not.toContain(Buffer.from(refresh).toString('hex'));
   });
 
   it('rejects a duplicate email regardless of case', async () => {
@@ -167,7 +167,7 @@ describe('registration', () => {
     expect(res.status).toBe(201);
     expect(res.body.user.name).toBe(name);
     const [[{ n }]] = await pool.query(
-      "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'users'",
+      "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users'",
     );
     expect(Number(n)).toBe(1);
   });
@@ -322,7 +322,7 @@ describe('protected requests', () => {
   it('refuses a revoked session and a disabled user on the next request', async () => {
     const { client, res } = await registered();
     await pool.execute(
-      "UPDATE sessions SET revoked_at = UTC_TIMESTAMP(3), revoked_reason = 'logout' WHERE id = ?",
+      "UPDATE sessions SET revoked_at = clock_timestamp(), revoked_reason = 'logout' WHERE id = ?",
       [await latestSessionId(res.body.user.id)],
     );
     expect((await client.get('/api/v1/auth/me')).status).toBe(401);
@@ -363,7 +363,7 @@ describe('refresh rotation', () => {
     const old = setCookie(res, 'nexops_refresh').value;
     expect((await client.post('/api/v1/auth/refresh')).status).toBe(204);
     await pool.execute(
-      'UPDATE sessions SET rotated_at = UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE WHERE user_id = ?',
+      "UPDATE sessions SET rotated_at = clock_timestamp() - INTERVAL '5 minutes' WHERE user_id = ?",
       [userId],
     );
 
@@ -400,7 +400,7 @@ describe('refresh rotation', () => {
   it('rejects an expired session', async () => {
     const { client, res } = await registered();
     await pool.execute(
-      'UPDATE sessions SET expires_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE user_id = ?',
+      "UPDATE sessions SET expires_at = clock_timestamp() - INTERVAL '1 second' WHERE user_id = ?",
       [res.body.user.id],
     );
     expect((await client.post('/api/v1/auth/refresh')).status).toBe(401);

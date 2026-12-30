@@ -5,9 +5,9 @@ Durable contracts only. Audited at local HEAD `ec31bcb` (main, in sync with orig
 ## Stack (verified)
 
 - Node 26.13 (engines `>=24`), npm 11.20, npm workspaces `backend` + `frontend`, ESM.
-- Backend: Express 5, mysql2 (raw parameterized SQL, no ORM), Zod 4, jose (JWT), bcrypt, helmet, express-rate-limit (in-memory), pino, socket.io.
+- Backend: Express 5, pg (raw parameterized SQL, no ORM; pool adapter in backend/src/db/pool.js), Zod 4, jose (JWT), bcrypt, helmet, express-rate-limit (in-memory), pino, socket.io.
 - Frontend: React 19, React Router 8 (data router, lazy route chunks in `frontend/src/app/pages.js`), Tailwind 4 with CSS-variable tokens (`frontend/src/index.css`), lucide-react, recharts. Fonts: Inter Variable and Hind Siliguri (Bengali), both self-hosted via `@fontsource`. No serif face installed.
-- MySQL 8 (local 8.0 service, CI uses 8.4). Forward-only migrator with SHA-256 checksums in `schema_migrations` (`backend/src/db/migrator.js`); no down/reset command.
+- Postgres 17 (Neon in production, local Postgres for development, CI uses postgres:17). Forward-only migrator with SHA-256 checksums in `schema_migrations` (`backend/src/db/migrator.js`); no down/reset command.
 
 ## Request pipeline (reuse, do not bypass)
 
@@ -55,11 +55,11 @@ Modules: `backend/src/modules/storefront/` (settings, catalog publishing, public
 - Public = store `published` + business `active` + product `storefront_visible` + product `status='active'`. Anything else is 404 (`STORE_NOT_FOUND` / `PRODUCT_NOT_FOUND`); public routes take slugs only, never IDs. Public DTOs carry no cost, exact stock (only `inStock`), product IDs or member data.
 - A public image is served only while a published store shows it (logo, hero, or a visible active product's photo); members load any of their own images through the business route.
 - Slugs: lowercase ASCII words joined by hyphens, normalized on the server. Store slug 3–48 chars, globally unique, reserved words refused; product slug unique per business, generated from name → SKU → `item-<id>` (Bangla names fall back to the SKU).
-- Uploads: JPEG, PNG or WebP only, recognized by their bytes and matching the declared type; ≤ `MEDIA_MAX_UPLOAD_BYTES` (5 MiB), ≤ 6000 px a side, ≤ 36 MP; EXIF/XMP/IPTC/text chunks removed without re-encoding; ≤ 1000 images per business. Storage keys are random (`[A-Za-z0-9_-]{32}.ext`). Driver: local disk only (`MEDIA_LOCAL_DIR`, default `backend/storage/media`); a durable driver plugs into `backend/src/shared/storage/mediaStorage.js`.
-- Settings writes use explicit INSERT or UPDATE, never `ON DUPLICATE KEY UPDATE`, which would also fire on the slug key and overwrite another tenant's row.
+- Uploads: JPEG, PNG or WebP only, recognized by their bytes and matching the declared type; ≤ `MEDIA_MAX_UPLOAD_BYTES` (5 MiB), ≤ 6000 px a side, ≤ 36 MP; EXIF/XMP/IPTC/text chunks removed without re-encoding; ≤ 1000 images per business. Storage keys are random (`[A-Za-z0-9_-]{32}.ext`). Drivers: local disk (`MEDIA_LOCAL_DIR`, default `backend/storage/media`) or database (`media_blobs` bytea, for hosts without a permanent disk); see `backend/src/shared/storage/mediaStorage.js`.
+- Settings writes use explicit INSERT or UPDATE, never a bare upsert, which could also fire on the slug key and overwrite another tenant's row.
 - Tenant accent: server and preview compute button text colour (WCAG contrast); the admin warns below 4.5:1 on white.
 - Policies are plain text (no HTML), so E02 renders them as text, without a sanitizer.
-- Store look: `storefronts.look` ENUM('modern','editorial'), default `modern` (migration 0017), in the admin and public DTOs.
+- Store look: `storefronts.look` varchar + CHECK ('modern','editorial'), default `modern` (migration 0017), in the admin and public DTOs.
 - Cart lookup: `GET /storefronts/:slug/products?slugs=a,b` (1–30 slugs, deduped) returns current price and `inStock` for those still public, on one page; unknown or hidden slugs are left out.
 
 ## Customer storefront (E02)
@@ -299,7 +299,7 @@ These are planned contracts, not implemented yet. The audit evidence is in PROGR
 - **Sessions.**
   - The cookie is `nexops_shopper` (`__Secure-` prefix over https). It holds an opaque token whose SHA-256 hash is in `customer_sessions`.
   - Its Path is `/api/v1/storefronts/<slug>`, so it never reaches staff routes or other stores.
-  - Each request checks MySQL: not revoked, not expired, idle limit not passed, account active, and session store equals the slug's store.
+  - Each request checks Postgres: not revoked, not expired, idle limit not passed, account active, and session store equals the slug's store.
 - **Routes.**
   - `modules/storeAccounts`: public sign-in, registration, recovery and verification routes, plus `access: 'customer'` routes for profile, password, email and addresses.
   - `registerRoutes` refuses customer routes outside `/storefronts/:slug/account/`.

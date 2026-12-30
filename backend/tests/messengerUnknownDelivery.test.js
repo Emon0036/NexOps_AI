@@ -77,15 +77,15 @@ describe('unknown-delivery reconciliation', () => {
     };
     await expect(acknowledgeUnknownDelivery(conn, '101', '55', '7')).resolves.toBe(2);
     const [sql, params] = conn.execute.mock.calls[0];
-    expect(sql).toContain('unknown_reviewed_at=UTC_TIMESTAMP(3)');
+    expect(sql).toContain('unknown_reviewed_at=clock_timestamp()');
     expect(sql).toContain('unknown_reviewed_at IS NULL');
     expect(params).toEqual(['7', '101', '55']);
   });
 });
 
 describe('unknown-delivery flag mapping', () => {
-  // mysql2 bigNumberStrings returns EXISTS as '0'/'1'; Boolean('0') is true, which kept the
-  // warning on forever even after acknowledgement.
+  // The EXISTS flag may arrive as '0'/'1' or 0/1 depending on the driver path;
+  // Boolean('0') is true, which kept the warning on forever even after acknowledgement.
   it.each([
     ['0', false],
     ['1', true],

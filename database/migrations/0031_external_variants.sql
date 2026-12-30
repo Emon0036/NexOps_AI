@@ -1,3 +1,9 @@
+-- PostgreSQL port of the MySQL migration of the same name (NexOps MySQL -> Postgres/Neon).
+-- Table/column/constraint names are unchanged. See reports/schema/NOTES.md for every
+-- conversion decision. Recovery notes below are the original MySQL ones: Postgres DDL is
+-- transactional, so with the ported migrator a failed file rolls back whole and can simply
+-- be re-run after fixing the cause.
+
 -- Commerce 2.2 E06: external variants and shared stock in store mappings.
 --   external_mappings.variant_id          the remote variant ('' for a product without variants), so
 --                                         each remote variant points at exactly one local SKU
@@ -11,17 +17,17 @@
 -- Rollback after success: see docs/commerce/RUNBOOK.md (0031).
 
 ALTER TABLE external_mappings
-  ADD COLUMN variant_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
-  ADD COLUMN source_business_id BIGINT UNSIGNED NULL,
-  ADD COLUMN listing_id BIGINT UNSIGNED NULL,
-  DROP PRIMARY KEY,
+  ADD COLUMN variant_id VARCHAR(80) NOT NULL DEFAULT '',
+  ADD COLUMN source_business_id bigint NULL,
+  ADD COLUMN listing_id bigint NULL,
+  DROP CONSTRAINT external_mappings_pkey,
   ADD PRIMARY KEY (connection_id, remote_id, variant_id);
 
 UPDATE external_mappings SET source_business_id = business_id WHERE source_business_id IS NULL;
 
 ALTER TABLE external_mappings
-  MODIFY COLUMN source_business_id BIGINT UNSIGNED NOT NULL,
-  DROP FOREIGN KEY fk_external_mapping_product,
+  ALTER COLUMN source_business_id SET NOT NULL,
+  DROP CONSTRAINT fk_external_mapping_product,
   ADD CONSTRAINT fk_external_mapping_source FOREIGN KEY (source_business_id, product_id)
     REFERENCES products (business_id, id) ON DELETE RESTRICT,
   ADD CONSTRAINT fk_external_mapping_listing FOREIGN KEY (business_id, listing_id)

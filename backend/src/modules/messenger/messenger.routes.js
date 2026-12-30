@@ -34,7 +34,7 @@ function syncLimit() {
 
 /**
  * Messenger routes receive membership and capabilities from the shared route registry.
- * @param {{ db: import('mysql2/promise').Pool, config: import('../../config/env.js').AppConfig,
+ * @param {{ db: import('../../db/pool.js').PgPool, config: import('../../config/env.js').AppConfig,
  *   realtime?: { io: import('socket.io').Server | null }, logger?: import('pino').Logger }} deps
  */
 export function messengerRoutes({ db, config, realtime, logger }) {

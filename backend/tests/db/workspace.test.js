@@ -9,7 +9,7 @@ import {
 } from './testDatabase.js';
 
 /**
- * Phase 04 workspace and tenant isolation against real MySQL.
+ * Phase 04 workspace and tenant isolation against real Postgres.
  * Fixtures (built through the API): owner A owns A1 and A2, owner B owns B1; A1 has a manager,
  * an agent and a viewer who joined by accepting invitations, plus a member who was removed.
  */
@@ -476,7 +476,7 @@ describe('invitations', () => {
       role: 'viewer',
     });
     await pool.execute(
-      'UPDATE business_invitations SET expires_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE id = ?',
+      "UPDATE business_invitations SET expires_at = clock_timestamp() - INTERVAL '1 second' WHERE id = ?",
       [two.body.invitation.id],
     );
     expect((await outsider.get(api('/invitations'))).body.invitations).toEqual([]);
@@ -634,7 +634,7 @@ describe('business_invitations constraints', () => {
   const insert = (email, status = 'pending') =>
     pool.execute(
       `INSERT INTO business_invitations (business_id, email, role, status, invited_by_user_id, expires_at)
-       VALUES (?, ?, 'viewer', ?, ?, UTC_TIMESTAMP(3) + INTERVAL 1 DAY)`,
+       VALUES (?, ?, 'viewer', ?, ?, clock_timestamp() + INTERVAL '1 day')`,
       [biz.b1, email, status, users.ownerB.id],
     );
 
@@ -654,7 +654,7 @@ describe('business_invitations constraints', () => {
     await expect(
       pool.execute(
         `INSERT INTO business_invitations (business_id, email, role, invited_by_user_id, expires_at)
-         VALUES (?, ?, 'owner', ?, UTC_TIMESTAMP(3))`,
+         VALUES (?, ?, 'owner', ?, clock_timestamp())`,
         [biz.b1, uniqueEmail('owner'), users.ownerB.id],
       ),
     ).rejects.toBeTruthy();

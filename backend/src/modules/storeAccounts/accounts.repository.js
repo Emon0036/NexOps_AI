@@ -9,7 +9,7 @@ const ACCOUNT_COLUMNS =
 export async function insertAccount(conn, { businessId, email, passwordHash, name }) {
   const [result] = await conn.execute(
     `INSERT INTO customer_accounts (business_id, email, password_hash, name)
-     VALUES (?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?) RETURNING id`,
     [businessId, email, passwordHash, name],
   );
   return String(result.insertId);
@@ -58,7 +58,7 @@ export async function updateAccount(conn, businessId, accountId, fields) {
 
 export async function setPassword(conn, businessId, accountId, passwordHash) {
   await conn.execute(
-    `UPDATE customer_accounts SET password_hash = ?, password_changed_at = CURRENT_TIMESTAMP(3)
+    `UPDATE customer_accounts SET password_hash = ?, password_changed_at = clock_timestamp()
       WHERE business_id = ? AND id = ?`,
     [passwordHash, businessId, accountId],
   );
@@ -66,7 +66,7 @@ export async function setPassword(conn, businessId, accountId, passwordHash) {
 
 export async function markLoggedIn(conn, businessId, accountId) {
   await conn.execute(
-    'UPDATE customer_accounts SET last_login_at = CURRENT_TIMESTAMP(3) WHERE business_id = ? AND id = ?',
+    'UPDATE customer_accounts SET last_login_at = clock_timestamp() WHERE business_id = ? AND id = ?',
     [businessId, accountId],
   );
 }
@@ -81,9 +81,9 @@ export async function closeAccount(conn, businessId, accountId) {
   const account = await lockAccount(conn, businessId, accountId);
   if (!account) return { orders: 0 };
   await conn.execute(
-    `UPDATE product_reviews r JOIN orders o ON o.business_id = r.business_id AND o.id = r.order_id
-        SET r.author_name = 'Former customer'
-      WHERE o.business_id = ? AND o.customer_account_id = ?`,
+    `UPDATE product_reviews r SET author_name = 'Former customer' FROM orders o
+      WHERE o.business_id = r.business_id AND o.id = r.order_id
+        AND o.business_id = ? AND o.customer_account_id = ?`,
     key,
   );
   for (const table of ['order_requests', 'promotion_redemptions'])
@@ -99,10 +99,10 @@ export async function closeAccount(conn, businessId, accountId) {
   );
   // Only a confirmed address is proven to be this person's.
   if (account.email_verified_at)
-    await conn.execute('DELETE FROM newsletter_subscribers WHERE business_id = ? AND email = ?', [
-      businessId,
-      account.email,
-    ]);
+    await conn.execute(
+      'DELETE FROM newsletter_subscribers WHERE business_id = ? AND lower(email) = lower(?)',
+      [businessId, account.email],
+    );
   await conn.execute(
     'DELETE FROM customer_addresses WHERE business_id = ? AND account_id = ?',
     key,
@@ -116,7 +116,7 @@ export async function closeAccount(conn, businessId, accountId) {
 export async function insertSession(conn, { businessId, accountId, tokenHash, expiresAt }) {
   const [result] = await conn.execute(
     `INSERT INTO customer_sessions (business_id, account_id, token_hash, expires_at)
-     VALUES (?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?) RETURNING id`,
     [businessId, accountId, tokenHash, expiresAt],
   );
   return String(result.insertId);
@@ -133,8 +133,8 @@ export async function findLiveSession(db, businessId, tokenHash, idleSeconds) {
        JOIN customer_accounts a ON a.business_id = s.business_id AND a.id = s.account_id
       WHERE s.business_id = ? AND s.token_hash = ?
         AND s.revoked_at IS NULL
-        AND s.expires_at > CURRENT_TIMESTAMP(3)
-        AND s.last_seen_at > CURRENT_TIMESTAMP(3) - INTERVAL ? SECOND
+        AND s.expires_at > clock_timestamp()
+        AND s.last_seen_at > clock_timestamp() - make_interval(secs => ?)
         AND a.status = 'active'`,
     [businessId, tokenHash, String(idleSeconds)],
   );
@@ -143,7 +143,7 @@ export async function findLiveSession(db, businessId, tokenHash, idleSeconds) {
 
 export async function touchSession(db, sessionId) {
   await db.execute(
-    'UPDATE customer_sessions SET last_seen_at = CURRENT_TIMESTAMP(3) WHERE id = ? AND revoked_at IS NULL',
+    'UPDATE customer_sessions SET last_seen_at = clock_timestamp() WHERE id = ? AND revoked_at IS NULL',
     [sessionId],
   );
 }
@@ -151,7 +151,7 @@ export async function touchSession(db, sessionId) {
 /** Revokes the session behind a presented cookie, whichever account it belongs to in this store. */
 export async function revokeSessionByToken(conn, businessId, tokenHash, reason) {
   await conn.execute(
-    `UPDATE customer_sessions SET revoked_at = CURRENT_TIMESTAMP(3), revoked_reason = ?
+    `UPDATE customer_sessions SET revoked_at = clock_timestamp(), revoked_reason = ?
       WHERE business_id = ? AND token_hash = ? AND revoked_at IS NULL`,
     [reason, businessId, tokenHash],
   );
@@ -159,7 +159,7 @@ export async function revokeSessionByToken(conn, businessId, tokenHash, reason) 
 
 export async function revokeSession(conn, businessId, sessionId, reason) {
   await conn.execute(
-    `UPDATE customer_sessions SET revoked_at = CURRENT_TIMESTAMP(3), revoked_reason = ?
+    `UPDATE customer_sessions SET revoked_at = clock_timestamp(), revoked_reason = ?
       WHERE business_id = ? AND id = ? AND revoked_at IS NULL`,
     [reason, businessId, sessionId],
   );
@@ -167,7 +167,7 @@ export async function revokeSession(conn, businessId, sessionId, reason) {
 
 export async function revokeAccountSessions(conn, businessId, accountId, reason) {
   const [result] = await conn.execute(
-    `UPDATE customer_sessions SET revoked_at = CURRENT_TIMESTAMP(3), revoked_reason = ?
+    `UPDATE customer_sessions SET revoked_at = clock_timestamp(), revoked_reason = ?
       WHERE business_id = ? AND account_id = ? AND revoked_at IS NULL`,
     [reason, businessId, accountId],
   );
@@ -190,7 +190,7 @@ export async function insertToken(
 /** Marks every unused token of these purposes as used, so only the newest link works. */
 export async function retireTokens(conn, businessId, accountId, purposes) {
   await conn.query(
-    `UPDATE customer_tokens SET used_at = CURRENT_TIMESTAMP(3)
+    `UPDATE customer_tokens SET used_at = clock_timestamp()
       WHERE business_id = ? AND account_id = ? AND purpose IN (?) AND used_at IS NULL`,
     [businessId, accountId, purposes],
   );
@@ -204,7 +204,7 @@ export async function lockUsableToken(conn, businessId, tokenHash, purposes) {
   const [rows] = await conn.query(
     `SELECT id, account_id, purpose, new_email FROM customer_tokens
       WHERE business_id = ? AND token_hash = ? AND purpose IN (?)
-        AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP(3)
+        AND used_at IS NULL AND expires_at > clock_timestamp()
       FOR UPDATE`,
     [businessId, tokenHash, purposes],
   );
@@ -213,7 +213,7 @@ export async function lockUsableToken(conn, businessId, tokenHash, purposes) {
 
 export async function useToken(conn, tokenId) {
   const [result] = await conn.execute(
-    'UPDATE customer_tokens SET used_at = CURRENT_TIMESTAMP(3) WHERE id = ? AND used_at IS NULL',
+    'UPDATE customer_tokens SET used_at = clock_timestamp() WHERE id = ? AND used_at IS NULL',
     [tokenId],
   );
   return result.affectedRows === 1;
@@ -263,7 +263,7 @@ export async function insertAddress(conn, businessId, accountId, a) {
   const [result] = await conn.execute(
     `INSERT INTO customer_addresses
        (business_id, account_id, label, recipient_name, phone, line, area, city, is_default)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, FALSE) RETURNING id`,
     [businessId, accountId, a.label, a.recipientName, a.phone, a.line, a.area, a.city],
   );
   return String(result.insertId);
@@ -297,12 +297,12 @@ export async function updateAddress(conn, businessId, accountId, addressId, patc
 /** Makes one address the default: the old default is cleared first (unique default column). */
 export async function setDefaultAddress(conn, businessId, accountId, addressId) {
   await conn.execute(
-    `UPDATE customer_addresses SET is_default = 0
-      WHERE business_id = ? AND account_id = ? AND is_default = 1 AND id <> ?`,
+    `UPDATE customer_addresses SET is_default = FALSE
+      WHERE business_id = ? AND account_id = ? AND is_default = TRUE AND id <> ?`,
     [businessId, accountId, addressId],
   );
   await conn.execute(
-    `UPDATE customer_addresses SET is_default = 1
+    `UPDATE customer_addresses SET is_default = TRUE
       WHERE business_id = ? AND account_id = ? AND id = ?`,
     [businessId, accountId, addressId],
   );

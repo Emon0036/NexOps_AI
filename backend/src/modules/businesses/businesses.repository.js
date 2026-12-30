@@ -47,7 +47,7 @@ export async function findBusiness(db, businessId) {
 export async function insertBusiness(conn, business) {
   const [result] = await conn.execute(
     `INSERT INTO businesses (name, category, description, contact_email, phone)
-     VALUES (?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?) RETURNING id`,
     [
       business.name,
       business.category ?? null,
@@ -103,7 +103,7 @@ export async function listActiveMembers(db, businessId) {
        FROM business_members m
        JOIN users u ON u.id = m.user_id
       WHERE m.business_id = ? AND m.status = 'active'
-      ORDER BY FIELD(m.role, 'owner', 'manager', 'agent', 'viewer'), u.name, u.id
+      ORDER BY array_position(ARRAY['owner', 'manager', 'agent', 'viewer'], m.role), u.name, u.id
       LIMIT 500`,
     [businessId],
   );
@@ -144,7 +144,7 @@ const INVITATION_DAYS = 7;
 export async function expireStaleInvitations(conn, businessId, email) {
   await conn.execute(
     `UPDATE business_invitations SET status = 'expired'
-      WHERE business_id = ? AND email = ? AND status = 'pending' AND expires_at <= UTC_TIMESTAMP(3)`,
+      WHERE business_id = ? AND email = ? AND status = 'pending' AND expires_at <= clock_timestamp()`,
     [businessId, email],
   );
 }
@@ -152,7 +152,8 @@ export async function expireStaleInvitations(conn, businessId, email) {
 export async function insertInvitation(conn, { businessId, email, role, invitedBy }) {
   const [result] = await conn.execute(
     `INSERT INTO business_invitations (business_id, email, role, invited_by_user_id, expires_at)
-     VALUES (?, ?, ?, ?, UTC_TIMESTAMP(3) + INTERVAL ${INVITATION_DAYS} DAY)`,
+     VALUES (?, ?, ?, ?, clock_timestamp() + INTERVAL '${INVITATION_DAYS} days')
+     RETURNING id`,
     [businessId, email, role, invitedBy],
   );
   return String(result.insertId);
@@ -170,7 +171,7 @@ export async function findInvitation(db, businessId, invitationId) {
 export async function listPendingInvitations(db, businessId) {
   const [rows] = await db.execute(
     `SELECT id, email, role, status, expires_at, created_at FROM business_invitations
-      WHERE business_id = ? AND status = 'pending' AND expires_at > UTC_TIMESTAMP(3)
+      WHERE business_id = ? AND status = 'pending' AND expires_at > clock_timestamp()
       ORDER BY created_at DESC, id DESC
       LIMIT 200`,
     [businessId],
@@ -181,7 +182,7 @@ export async function listPendingInvitations(db, businessId) {
 export async function countPendingInvitations(db, businessId) {
   const [rows] = await db.execute(
     `SELECT COUNT(*) AS count FROM business_invitations
-      WHERE business_id = ? AND status = 'pending' AND expires_at > UTC_TIMESTAMP(3)`,
+      WHERE business_id = ? AND status = 'pending' AND expires_at > clock_timestamp()`,
     [businessId],
   );
   return Number(rows[0].count);
@@ -195,7 +196,7 @@ export async function listInvitationsForEmail(db, email) {
        FROM business_invitations i
        JOIN businesses b ON b.id = i.business_id
        JOIN users inviter ON inviter.id = i.invited_by_user_id
-      WHERE i.email = ? AND i.status = 'pending' AND i.expires_at > UTC_TIMESTAMP(3)
+      WHERE i.email = ? AND i.status = 'pending' AND i.expires_at > clock_timestamp()
         AND b.status = 'active'
       ORDER BY i.created_at DESC, i.id DESC
       LIMIT 50`,
@@ -211,7 +212,7 @@ export async function lockOpenInvitationForEmail(conn, invitationId, email) {
        FROM business_invitations i
        JOIN businesses b ON b.id = i.business_id
       WHERE i.id = ? AND i.email = ? AND i.status = 'pending'
-        AND i.expires_at > UTC_TIMESTAMP(3) AND b.status = 'active'
+        AND i.expires_at > clock_timestamp() AND b.status = 'active'
       FOR UPDATE`,
     [invitationId, email],
   );
@@ -222,7 +223,7 @@ export async function closeInvitation(conn, invitationId, { status, respondedBy 
   await conn.execute(
     `UPDATE business_invitations
         SET status = ?, responded_by_user_id = ?,
-            responded_at = IF(? IS NULL, NULL, UTC_TIMESTAMP(3))
+            responded_at = CASE WHEN ?::bigint IS NULL THEN NULL ELSE clock_timestamp() END
       WHERE id = ? AND status = 'pending'`,
     [status, respondedBy, respondedBy, invitationId],
   );

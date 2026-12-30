@@ -5,7 +5,8 @@ services:
     name: nexops
     runtime: node
     region: singapore
-    # free sleeps when idle, which also pauses background work. Use a paid plan for real customers.
+    # free sleeps when idle, which also pauses background work (and lets the Neon database
+    # scale to zero). Use a paid plan for real customers.
     plan: free
     branch: main
     # Deploy only after the GitHub checks (.github/workflows/ci.yml) pass.
@@ -13,8 +14,9 @@ services:
     # The realtime connections and rate limits live in one process: never run more than one.
     numInstances: 1
     buildCommand: npm ci --include=dev && npm run build
-    # Database updates run first. If one fails, the new version does not start and the old one
-    # stays online.
+    # Database updates run first, over the DIRECT Neon connection (migrations need a real
+    # session for the advisory lock; the pooled connection is transaction-mode PgBouncer).
+    # If one fails, the new version does not start and the old one stays online.
     startCommand: >-
       export APP_ORIGIN="${APP_ORIGIN:-$RENDER_EXTERNAL_URL}" &&
       node backend/scripts/migrate.js --allow-remote --allow-newer &&
@@ -38,22 +40,20 @@ services:
         value: cf-connecting-ip
       - key: TRUST_PROXY_HOPS
         value: '1'
-      # Aiven MySQL ("Connection information" on the service page).
-      - key: DB_HOST
+      # Neon Postgres, Singapore (aws-ap-southeast-1) to sit next to this service.
+      # DATABASE_URL is the POOLED connection string (hostname contains "-pooler") the app
+      # uses; DIRECT_DATABASE_URL is the same string without "-pooler", used only by
+      # migrations and pg_dump. Both end in ?sslmode=verify-full&channel_binding=require.
+      # No CA certificate to paste: Neon uses a public CA. Cap the Neon compute's
+      # autoscaling maximum at 0.25 CU in the Neon console so the free budget lasts.
+      - key: DATABASE_URL
         sync: false
-      - key: DB_PORT
+      - key: DIRECT_DATABASE_URL
         sync: false
-      - key: DB_NAME
-        value: defaultdb
-      - key: DB_USER
-        value: avnadmin
-      - key: DB_PASSWORD
-        sync: false
-      - key: DB_SSL_MODE
-        value: verify
-      # The whole Aiven CA certificate as text.
-      - key: DB_CA_CERT
-        sync: false
+      # Small app-side pool: PgBouncer multiplexes behind it, and idle connections must
+      # close so Neon can scale to zero.
+      - key: DATABASE_POOL_MAX
+        value: '5'
       # New random values for the live site, made by Render.
       - key: JWT_ACCESS_SECRET
         generateValue: true

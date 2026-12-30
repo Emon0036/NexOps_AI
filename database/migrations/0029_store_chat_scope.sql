@@ -1,3 +1,9 @@
+-- PostgreSQL port of the MySQL migration of the same name (NexOps MySQL -> Postgres/Neon).
+-- Table/column/constraint names are unchanged. See reports/schema/NOTES.md for every
+-- conversion decision. Recovery notes below are the original MySQL ones: Postgres DDL is
+-- transactional, so with the ported migrator a failed file rolls back whole and can simply
+-- be re-run after fixing the cause.
+
 -- Commerce 2.2 E04: website chat bound to a shopper's account, and Page-scoped AI. Additive only;
 -- no existing row is rewritten and every default keeps today's behavior.
 --   web_chat_sessions.customer_account_id  the signed-in shopper a chat belongs to. NULL is a guest
@@ -17,19 +23,19 @@
 -- Rollback after success: see docs/commerce/RUNBOOK.md (0029).
 
 ALTER TABLE web_chat_sessions
-  ADD COLUMN customer_account_id BIGINT UNSIGNED NULL,
-  ADD COLUMN account_linked_at DATETIME(3) NULL,
-  ADD KEY ix_web_chat_sessions_account (business_id, customer_account_id, account_linked_at),
+  ADD COLUMN customer_account_id bigint NULL,
+  ADD COLUMN account_linked_at timestamptz NULL,
   ADD CONSTRAINT fk_web_chat_sessions_account FOREIGN KEY (business_id, customer_account_id)
     REFERENCES customer_accounts (business_id, id) ON DELETE CASCADE,
   ADD CONSTRAINT ck_web_chat_sessions_account
     CHECK ((customer_account_id IS NULL) = (account_linked_at IS NULL));
+CREATE INDEX ix_web_chat_sessions_account ON web_chat_sessions (business_id, customer_account_id, account_linked_at);
 
 ALTER TABLE store_page_links
   ADD COLUMN ai_whole_store BOOLEAN NOT NULL DEFAULT FALSE;
 
 ALTER TABLE ai_knowledge
-  ADD COLUMN channel_id BIGINT UNSIGNED NULL,
-  ADD KEY ix_ai_knowledge_channel (business_id, channel_id),
+  ADD COLUMN channel_id bigint NULL,
   ADD CONSTRAINT fk_ai_knowledge_channel FOREIGN KEY (business_id, channel_id)
     REFERENCES channels (business_id, id) ON DELETE RESTRICT;
+CREATE INDEX ix_ai_knowledge_channel ON ai_knowledge (business_id, channel_id);

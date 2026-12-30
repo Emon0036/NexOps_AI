@@ -38,7 +38,7 @@ function accountKey(req) {
 /**
  * Authentication routes under /api/v1/auth. Every state-changing route is also covered by the
  * global Origin and CSRF checks in app.js.
- * @param {{ db: import('mysql2/promise').Pool, config: import('../../config/env.js').AppConfig }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, config: import('../../config/env.js').AppConfig }} deps
  * @returns {import('../../routing/registerRoutes.js').RouteDefinition[]}
  */
 export function authRoutes({ db, config }) {

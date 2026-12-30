@@ -19,12 +19,15 @@ export async function saveSettings(conn, businessId, userId, settings) {
        (business_id, enabled, autopilot_enabled, tone, reply_language, disclosure_accepted_at,
         disclosure_accepted_by, updated_by_user_id)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE enabled=VALUES(enabled), autopilot_enabled=VALUES(autopilot_enabled),
-       tone=VALUES(tone),
-       reply_language=VALUES(reply_language),
-       disclosure_accepted_at=COALESCE(disclosure_accepted_at, VALUES(disclosure_accepted_at)),
-       disclosure_accepted_by=COALESCE(disclosure_accepted_by, VALUES(disclosure_accepted_by)),
-       updated_by_user_id=VALUES(updated_by_user_id)`,
+     ON CONFLICT (business_id) DO UPDATE SET enabled=EXCLUDED.enabled,
+       autopilot_enabled=EXCLUDED.autopilot_enabled,
+       tone=EXCLUDED.tone,
+       reply_language=EXCLUDED.reply_language,
+       disclosure_accepted_at=COALESCE(ai_settings.disclosure_accepted_at,
+                                         EXCLUDED.disclosure_accepted_at),
+       disclosure_accepted_by=COALESCE(ai_settings.disclosure_accepted_by,
+                                         EXCLUDED.disclosure_accepted_by),
+       updated_by_user_id=EXCLUDED.updated_by_user_id`,
     [
       businessId,
       settings.enabled,
@@ -57,8 +60,12 @@ export async function listKnowledge(db, businessId) {
 }
 
 export async function countKnowledge(conn, businessId) {
+  // Postgres rejects FOR UPDATE with an aggregate, and row locks alone would not stop a
+  // concurrent insert (phantom), so serialise knowledge creation on the business row
+  // for the rest of the caller's transaction, then count.
+  await conn.execute('SELECT id FROM businesses WHERE id=? FOR UPDATE', [businessId]);
   const [[row]] = await conn.execute(
-    'SELECT COUNT(*) AS count FROM ai_knowledge WHERE business_id=? FOR UPDATE',
+    'SELECT COUNT(*) AS count FROM ai_knowledge WHERE business_id=?',
     [businessId],
   );
   return Number(row.count);
@@ -68,7 +75,7 @@ export async function insertKnowledge(conn, businessId, userId, entry) {
   const [result] = await conn.execute(
     `INSERT INTO ai_knowledge
        (business_id, kind, title, body, active, channel_id, created_by_user_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     [
       businessId,
       entry.kind,
@@ -252,8 +259,9 @@ export async function latestMessage(db, businessId, conversationId) {
 /** Claims the single run for a customer message; false when one already exists. */
 export async function claimAutopilotRun(db, businessId, conversationId, triggerMessageId) {
   const [result] = await db.execute(
-    `INSERT IGNORE INTO ai_autopilot_runs (business_id, conversation_id, trigger_message_id)
-     VALUES (?, ?, ?)`,
+    `INSERT INTO ai_autopilot_runs (business_id, conversation_id, trigger_message_id)
+     VALUES (?, ?, ?)
+     ON CONFLICT (business_id, trigger_message_id) DO NOTHING RETURNING id`,
     [businessId, conversationId, triggerMessageId],
   );
   return result.affectedRows === 1 ? String(result.insertId) : null;
@@ -281,8 +289,8 @@ export async function autopilotSentSince(db, businessId, since, conversationId) 
 export async function inventoryTotals(db, businessId) {
   const [[row]] = await db.execute(
     `SELECT COUNT(*) AS products, COALESCE(SUM(stock_qty),0) AS units,
-            COALESCE(SUM(stock_qty=0),0) AS out_of_stock,
-            COALESCE(SUM(stock_qty>0 AND stock_qty<=low_stock_at),0) AS low_stock
+            COUNT(*) FILTER (WHERE stock_qty=0) AS out_of_stock,
+            COUNT(*) FILTER (WHERE stock_qty>0 AND stock_qty<=low_stock_at) AS low_stock
        FROM products WHERE business_id=? AND status='active'`,
     [businessId],
   );
@@ -315,7 +323,7 @@ export async function recentStockMovements(db, businessId, limit, days) {
     `SELECT m.product_id, p.name, m.delta_qty, m.created_at
        FROM inventory_movements m
        JOIN products p ON p.id=m.product_id AND p.business_id=m.business_id
-      WHERE m.business_id=? AND m.created_at >= UTC_TIMESTAMP(3) - INTERVAL ? DAY
+      WHERE m.business_id=? AND m.created_at >= clock_timestamp() - make_interval(days => ?)
       ORDER BY m.id DESC LIMIT ?`,
     [businessId, String(days), String(limit)],
   );
@@ -329,7 +337,7 @@ export async function recentStockMovements(db, businessId, limit, days) {
  * succeeds while used < limit, so parallel callers can never exceed it. The first reservation of
  * a day seeds the counter from that day's usage rows, so calls made before this counter existed
  * still count. A reservation is spent whatever the outcome, like a usage row.
- * @param {import('mysql2/promise').Pool | import('mysql2/promise').PoolConnection} db
+ * @param {import('../../db/pool.js').PgPool | import('../../db/pool.js').PgConnection} db
  * @param {{ businessId: string, day: string, since: Date, scope: 'all'|'storefront', limit: number }} input
  * @returns {Promise<boolean>} false when the limit is reached
  */
@@ -344,9 +352,10 @@ export async function reserveQuota(db, { businessId, day, since, scope, limit })
   };
   if (await take()) return true;
   await db.execute(
-    `INSERT IGNORE INTO ai_quota_days (business_id, day, scope, used)
+    `INSERT INTO ai_quota_days (business_id, day, scope, used)
      SELECT ?, ?, ?, COUNT(*) FROM ai_usage
-      WHERE business_id=? AND created_at>=?${scope === 'storefront' ? " AND kind='storefront'" : ''}`,
+      WHERE business_id=? AND created_at>=?${scope === 'storefront' ? " AND kind='storefront'" : ''}
+     ON CONFLICT (business_id, day, scope) DO NOTHING`,
     [businessId, day, scope, businessId, since],
   );
   return take();

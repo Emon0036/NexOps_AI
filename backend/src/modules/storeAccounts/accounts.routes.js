@@ -73,7 +73,7 @@ const accountStoreFor = (db, slug) => storeFor(db, slug, findOpenOrFormerStore);
  * PUBLIC_ROUTES); everything else uses access 'customer', which requires a live customer session
  * of that store. Every route answers `Cache-Control: no-store`. The global Origin and CSRF checks
  * cover every state-changing request.
- * @param {{ db: import('mysql2/promise').Pool, config: import('../../config/env.js').AppConfig, mailer?: import('../../shared/mail/mailer.js').Mailer, logger?: import('pino').Logger }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, config: import('../../config/env.js').AppConfig, mailer?: import('../../shared/mail/mailer.js').Mailer, logger?: import('pino').Logger }} deps
  * @returns {import('../../routing/registerRoutes.js').RouteDefinition[]}
  */
 export function storeAccountRoutes({ db, config, mailer, logger }) {

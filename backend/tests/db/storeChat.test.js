@@ -100,7 +100,7 @@ async function seedPage(businessId, name) {
   const [result] = await pool.execute(
     `INSERT INTO channels
        (business_id,platform,external_account_id,display_name,token_ciphertext,token_nonce,token_auth_tag)
-     VALUES (?,'facebook_messenger',?,?,?,?,?)`,
+     VALUES (?,'facebook_messenger',?,?,?,?,?) RETURNING id`,
     [businessId, String((pageId += 1)), name, token.ciphertext, token.nonce, token.authTag],
   );
   return String(result.insertId);
@@ -111,18 +111,18 @@ async function conversation(businessId, channelId, text) {
   const key = randomUUID().slice(0, 12);
   const [contact] = await pool.execute(
     `INSERT INTO channel_contacts (business_id,channel_id,external_user_id,display_name)
-     VALUES (?,?,?,'Test Customer')`,
+     VALUES (?,?,?,'Test Customer') RETURNING id`,
     [businessId, channelId, key],
   );
   const [row] = await pool.execute(
     `INSERT INTO conversations (business_id,channel_id,contact_id,external_conversation_id,last_message_at)
-     VALUES (?,?,?,?,UTC_TIMESTAMP(3))`,
+     VALUES (?,?,?,?,clock_timestamp()) RETURNING id`,
     [businessId, channelId, contact.insertId, `t_${key}`],
   );
   await pool.execute(
     `INSERT INTO messages
        (business_id,conversation_id,external_message_id,direction,message_text,sender_name,sent_at,delivery_status)
-     VALUES (?,?,?,'inbound',?,'Test Customer',UTC_TIMESTAMP(3),'received')`,
+     VALUES (?,?,?,'inbound',?,'Test Customer',clock_timestamp(),'received')`,
     [businessId, row.insertId, `m_${key}`, text],
   );
   return String(row.insertId);
@@ -319,11 +319,11 @@ describe('one question on two channels', () => {
       pool.execute(`UPDATE store_page_links SET rights_expires_at = ${sql} WHERE id = ?`, [
         link.elora,
       ]);
-    await expiry('CURRENT_TIMESTAMP(3) - INTERVAL 1 DAY');
+    await expiry("clock_timestamp() - INTERVAL '1 day'");
     await suggest(biz.elora, page.elora);
     // Back to Elora's own products; nothing of the store's.
     expect(names(lastPayload().data)).toEqual(['Attar Gift Box', 'Elora Tester Gift']);
-    await expiry('CURRENT_TIMESTAMP(3) + INTERVAL 20 DAY');
+    await expiry("clock_timestamp() + INTERVAL '20 days'");
 
     await pool.execute("UPDATE store_listings SET status = 'revoked' WHERE id = ?", [ids.listing]);
     try {
@@ -375,7 +375,7 @@ describe('sources', () => {
   it('names the public policy or FAQ behind an answer while it is published', async () => {
     const [faq] = await pool.execute(
       `INSERT INTO store_content (business_id, kind, slug, title, body, status, published_at)
-       VALUES (?, 'faq', 'wash', 'How do I wash linen?', 'Cold water.', 'published', UTC_TIMESTAMP(3))`,
+       VALUES (?, 'faq', 'wash', 'How do I wash linen?', 'Cold water.', 'published', clock_timestamp()) RETURNING id`,
       [biz.noksha],
     );
     const guest = await browser(app);

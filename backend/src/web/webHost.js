@@ -240,7 +240,7 @@ export function compressedAssets(distDir) {
 }
 
 /**
- * @param {{ config: import('../config/env.js').AppConfig, db: import('mysql2/promise').Pool, logger?: import('pino').Logger }} deps
+ * @param {{ config: import('../config/env.js').AppConfig, db: import('../db/pool.js').PgPool, logger?: import('pino').Logger }} deps
  * @returns {import('express').Router | null}
  */
 export function createWebHost({ config, db, logger }) {

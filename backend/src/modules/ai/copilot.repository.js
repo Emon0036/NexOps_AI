@@ -19,8 +19,9 @@ async function one(db, sql, params) {
 }
 
 const FINANCE_ROLES = rolesWith('finance.read');
-const received = `COALESCE(SUM(IF(${paidOrder},${receivedAmount},0)),0)`;
-const sum = (condition) => `COALESCE(SUM(IF(${condition},o.total,0)),0)`;
+// Money sums use 0.00, not 0: Postgres would otherwise return '0' instead of '0.00'.
+const received = `COALESCE(SUM(CASE WHEN ${paidOrder} THEN ${receivedAmount} ELSE 0.00 END),0.00)`;
+const sum = (condition) => `COALESCE(SUM(CASE WHEN ${condition} THEN o.total ELSE 0.00 END),0.00)`;
 const JOIN_ITEMS = 'JOIN order_items i ON i.business_id=o.business_id AND i.order_id=o.id';
 const SOURCE = 'COALESCE(i.source_business_id,i.business_id)';
 
@@ -31,17 +32,18 @@ export async function finance(db, id, range, currency, userId) {
   const { where, params } = orderFilter({ ...range, scope: 'paid' }, id);
   const totals = await one(
     db,
-    `SELECT COALESCE(SUM(${receivedAmount}),0) revenue,
- COUNT(*) paidCount, COUNT(IF(o.currency<>?,1,NULL)) foreignCount
+    `SELECT COALESCE(SUM(${receivedAmount}),0.00) revenue,
+ COUNT(*) AS "paidCount", COUNT(*) FILTER (WHERE o.currency<>?) AS "foreignCount"
  FROM orders o WHERE ${where}`,
     [currency, ...params],
   );
   const cost = await one(
     db,
-    `SELECT COALESCE(SUM(i.unit_cost*i.quantity),0) cogs,
- COUNT(IF(i.unit_cost IS NULL,1,NULL)) missing,
- COUNT(IF(${SOURCE}<>o.business_id AND m.user_id IS NULL,1,NULL)) restricted,
- COUNT(DISTINCT IF(i.returned_quantity>0 AND o.refunded_amount=0,o.id,NULL)) partlyReturned
+    `SELECT COALESCE(SUM(i.unit_cost*i.quantity),0.00) cogs,
+ COUNT(*) FILTER (WHERE i.unit_cost IS NULL) missing,
+ COUNT(*) FILTER (WHERE ${SOURCE}<>o.business_id AND m.user_id IS NULL) restricted,
+ COUNT(DISTINCT CASE WHEN i.returned_quantity>0 AND o.refunded_amount=0 THEN o.id END)
+   AS "partlyReturned"
  FROM orders o LEFT ${JOIN_ITEMS}
  LEFT JOIN business_members m ON m.business_id=${SOURCE} AND m.user_id=? AND m.status='active'
   AND m.role IN (${FINANCE_ROLES.map(() => '?').join()})
@@ -50,7 +52,7 @@ export async function finance(db, id, range, currency, userId) {
   );
   const { expenses } = await one(
     db,
-    'SELECT COALESCE(SUM(amount),0) expenses FROM expenses WHERE business_id=? AND expense_date BETWEEN ? AND ?',
+    'SELECT COALESCE(SUM(amount),0.00) expenses FROM expenses WHERE business_id=? AND expense_date BETWEEN ? AND ?',
     [id, range.from, range.to],
   );
   const mixed = Number(totals.foreignCount) > 0;
@@ -83,9 +85,11 @@ export async function orders(db, id, range, currency, pending) {
   );
   const row = await one(
     db,
-    `SELECT COUNT(*) AS orders, COUNT(IF(o.status='pending',1,NULL)) pending,
- IF(COUNT(IF(o.currency<>?,1,NULL)),NULL,COALESCE(SUM(o.total),0)) orderValue,
- IF(COUNT(IF(o.currency<>?,1,NULL)),NULL,${received}) collected
+    `SELECT COUNT(*) AS orders, COUNT(*) FILTER (WHERE o.status='pending') pending,
+ CASE WHEN COUNT(*) FILTER (WHERE o.currency<>?) > 0 THEN NULL
+      ELSE COALESCE(SUM(o.total),0.00) END AS "orderValue",
+ CASE WHEN COUNT(*) FILTER (WHERE o.currency<>?) > 0 THEN NULL
+      ELSE ${received} END collected
  FROM orders o WHERE ${where}`,
     [currency, currency, ...params],
   );
@@ -97,13 +101,13 @@ export async function payments(db, id, range, currency) {
   const { where, params } = orderFilter(range, id);
   const row = await one(
     db,
-    `SELECT COUNT(IF(o.currency<>?,1,NULL)) foreignCount,
- COUNT(IF(${paidOrder},1,NULL)) paidCount, ${received} collected,
- COUNT(IF(${codDueOrder},1,NULL)) codCount, ${sum(codDueOrder)} codReceivable,
- COUNT(IF(${unpaidOrder} AND o.payment_method<>'COD',1,NULL)) otherCount,
- ${sum(unpaidOrder + " AND o.payment_method<>'COD'")} otherUnpaid,
- COUNT(IF(${refundedOrder},1,NULL)) refundedCount,
- COALESCE(SUM(o.refunded_amount),0) refundedValue
+    `SELECT COUNT(*) FILTER (WHERE o.currency<>?) AS "foreignCount",
+ COUNT(*) FILTER (WHERE ${paidOrder}) AS "paidCount", ${received} collected,
+ COUNT(*) FILTER (WHERE ${codDueOrder}) AS "codCount", ${sum(codDueOrder)} AS "codReceivable",
+ COUNT(*) FILTER (WHERE ${unpaidOrder} AND o.payment_method<>'COD') AS "otherCount",
+ ${sum(unpaidOrder + " AND o.payment_method<>'COD'")} AS "otherUnpaid",
+ COUNT(*) FILTER (WHERE ${refundedOrder}) AS "refundedCount",
+ COALESCE(SUM(o.refunded_amount),0.00) AS "refundedValue"
  FROM orders o WHERE ${where}`,
     [currency, ...params],
   );
@@ -125,8 +129,9 @@ export async function discounts(db, id, range, currency) {
   const { where, params } = orderFilter({ ...range, scope: 'eligible' }, id);
   const totals = await one(
     db,
-    `SELECT COUNT(IF(${discountedOrder},1,NULL)) discountOrders,
- COALESCE(SUM(o.discount),0) discountTotal, COUNT(IF(o.currency<>?,1,NULL)) foreignCount
+    `SELECT COUNT(*) FILTER (WHERE ${discountedOrder}) AS "discountOrders",
+ COALESCE(SUM(o.discount),0.00) AS "discountTotal",
+ COUNT(*) FILTER (WHERE o.currency<>?) AS "foreignCount"
  FROM orders o WHERE ${where}`,
     [currency, ...params],
   );
@@ -134,8 +139,10 @@ export async function discounts(db, id, range, currency) {
  WHERE ${where}`;
   const offers = await one(
     db,
-    `SELECT COALESCE(SUM(IF(r.kind='free_delivery',0,r.amount)),0) fromOffers,
- COALESCE(SUM(IF(r.kind='free_delivery',r.amount,0)),0) freeDelivery ${used}`,
+    `SELECT COALESCE(SUM(CASE WHEN r.kind='free_delivery' THEN 0.00 ELSE r.amount END),0.00)
+   AS "fromOffers",
+ COALESCE(SUM(CASE WHEN r.kind='free_delivery' THEN r.amount ELSE 0.00 END),0.00)
+   AS "freeDelivery" ${used}`,
     params,
   );
   const [rows] = await db.execute(
@@ -175,11 +182,11 @@ export async function variants(db, id, range) {
   const [start, end] = bounds(range);
   const [own] = await db.execute(
     `SELECT p.id, p.name, p.variant_options, p.stock_qty, COALESCE(s.units,0) sold,
- COALESCE(s.elsewhere,0) elsewhere, SUM(COALESCE(s.units,0)) OVER () totalUnits,
- COUNT(IF(COALESCE(s.units,0)=0,1,NULL)) OVER () unsold
+ COALESCE(s.elsewhere,0) elsewhere, SUM(COALESCE(s.units,0)) OVER () AS "totalUnits",
+ COUNT(*) FILTER (WHERE COALESCE(s.units,0)=0) OVER () unsold
  FROM products p LEFT JOIN (
   SELECT i.product_id, SUM(i.quantity-i.returned_quantity) units,
-   SUM(IF(i.business_id<>?,i.quantity-i.returned_quantity,0)) elsewhere
+   SUM(CASE WHEN i.business_id<>? THEN i.quantity-i.returned_quantity ELSE 0 END) elsewhere
   FROM orders o ${JOIN_ITEMS}
   WHERE (i.source_business_id=? OR (i.source_business_id IS NULL AND i.business_id=?))
    AND o.created_at>=? AND o.created_at<? AND ${eligibleOrder} GROUP BY i.product_id
@@ -190,7 +197,7 @@ export async function variants(db, id, range) {
   );
   const { where, params } = orderFilter({ ...range, scope: 'eligible' }, id);
   const [supplied] = await db.execute(
-    `SELECT i.product_id id, MAX(i.product_name) name, ANY_VALUE(i.variant_options) variant_options,
+    `SELECT i.product_id id, MAX(i.product_name) name, (array_agg(i.variant_options))[1] variant_options,
  SUM(i.quantity-i.returned_quantity) sold FROM orders o ${JOIN_ITEMS}
  WHERE ${where} AND i.source_business_id<>o.business_id AND i.variant_options IS NOT NULL
  GROUP BY i.product_id ORDER BY sold DESC, i.product_id LIMIT 10`,
@@ -226,7 +233,7 @@ export async function returns(db, id, range) {
   const { where, params } = orderFilter({ ...range, scope: 'returned' }, id);
   const totals = await one(
     db,
-    `SELECT COUNT(DISTINCT o.id) returnOrders, COALESCE(SUM(${returnedUnits}),0) units
+    `SELECT COUNT(DISTINCT o.id) AS "returnOrders", COALESCE(SUM(${returnedUnits}),0) units
  FROM orders o ${JOIN_ITEMS} WHERE ${where}`,
     params,
   );
@@ -259,15 +266,16 @@ export async function channels(db, id, range, currency) {
   const { where, params } = orderFilter({ ...range, scope: 'eligible' }, id);
   const [rows] = await db.execute(
     `SELECT o.source, o.referral_link_id link, MAX(o.referral_name) name, COUNT(*) orders,
- IF(COUNT(IF(o.currency<>?,1,NULL)),NULL,SUM(o.total)) amount,
- IF(COUNT(IF(o.currency<>?,1,NULL)),NULL,${received}) collected
+ CASE WHEN COUNT(*) FILTER (WHERE o.currency<>?) > 0 THEN NULL ELSE SUM(o.total) END amount,
+ CASE WHEN COUNT(*) FILTER (WHERE o.currency<>?) > 0 THEN NULL ELSE ${received} END collected
  FROM orders o WHERE ${where} GROUP BY o.source, o.referral_link_id
  ORDER BY orders DESC, o.source, o.referral_link_id`,
     [currency, currency, ...params],
   );
   const [categories] = await db.execute(
     `SELECT p.category label, SUM(i.quantity) units,
- IF(COUNT(IF(o.currency<>?,1,NULL)),NULL,SUM(i.line_total-i.discount)) amount
+ CASE WHEN COUNT(*) FILTER (WHERE o.currency<>?) > 0 THEN NULL
+      ELSE SUM(i.line_total-i.discount) END amount
  FROM orders o ${JOIN_ITEMS} JOIN products p ON p.business_id=${SOURCE} AND p.id=i.product_id
  WHERE ${where} GROUP BY p.category ORDER BY SUM(i.line_total-i.discount) DESC, p.category LIMIT 10`,
     [currency, ...params],
@@ -302,7 +310,9 @@ export async function openOrders(db, id, currency) {
     const { where, params } = orderFilter(filter, id);
     return one(
       db,
-      `SELECT COUNT(*) count, IF(COUNT(IF(o.currency<>?,1,NULL)),NULL,COALESCE(SUM(o.total),0)) amount
+      `SELECT COUNT(*) count,
+ CASE WHEN COUNT(*) FILTER (WHERE o.currency<>?) > 0 THEN NULL
+      ELSE COALESCE(SUM(o.total),0.00) END amount
  FROM orders o WHERE ${where}`,
       [currency, ...params],
     );
@@ -318,7 +328,7 @@ export async function customers(db, id, range) {
   const { where, params } = orderFilter({ ...range, scope: 'eligible' }, id);
   const data = await one(
     db,
-    `SELECT COUNT(*) buyers, COUNT(IF(purchases>1,1,NULL)) repeatBuyers
+    `SELECT COUNT(*) buyers, COUNT(*) FILTER (WHERE purchases>1) AS "repeatBuyers"
  FROM (SELECT o.customer_id, COUNT(*) purchases FROM orders o WHERE ${where} GROUP BY o.customer_id) buyers`,
     params,
   );
@@ -340,7 +350,7 @@ export async function movements(db, id, range) {
   return one(
     db,
     `SELECT COALESCE(SUM(GREATEST(delta_qty,0)),0) added,
- COALESCE(SUM(-LEAST(delta_qty,0)),0) removed, COALESCE(SUM(delta_qty),0) netUnits
+ COALESCE(SUM(-LEAST(delta_qty,0)),0) removed, COALESCE(SUM(delta_qty),0) AS "netUnits"
  FROM inventory_movements WHERE business_id=? AND created_at>=? AND created_at<?`,
     [id, ...bounds(range)],
   );
@@ -349,8 +359,8 @@ export async function movements(db, id, range) {
 export async function stock(db, id) {
   const row = await one(
     db,
-    `SELECT COUNT(IF(stock_qty=0,1,NULL)) soldOut,
- COUNT(IF(stock_qty BETWEEN 1 AND low_stock_at,1,NULL)) low,
+    `SELECT COUNT(*) FILTER (WHERE stock_qty=0) AS "soldOut",
+ COUNT(*) FILTER (WHERE stock_qty BETWEEN 1 AND low_stock_at) low,
  COALESCE(SUM(stock_qty),0) units FROM products WHERE business_id=? AND status='active'`,
     [id],
   );
@@ -358,5 +368,5 @@ export async function stock(db, id) {
 }
 
 export async function snapshot(db, id) {
-  return one(db, 'SELECT currency,UTC_TIMESTAMP(3) asOf FROM businesses WHERE id=?', [id]);
+  return one(db, 'SELECT currency, clock_timestamp() AS "asOf" FROM businesses WHERE id=?', [id]);
 }

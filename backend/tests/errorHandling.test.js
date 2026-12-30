@@ -20,7 +20,7 @@ function buildFailingApp(nodeEnv) {
     throw new Error('SELECT password_hash FROM users WHERE id = 1 -- secret=hunter2');
   });
   app.get('/async-crash', async () => {
-    throw new Error('connect ECONNREFUSED 10.0.0.5:3306 user=root');
+    throw new Error('connect ECONNREFUSED 10.0.0.5:5432 user=postgres');
   });
   app.get('/conflict', () => {
     throw new AppError(409, 'CONFLICT', 'Resource already exists.', { field: 'name' });
@@ -54,7 +54,7 @@ describe('central error handler', () => {
 
     expect(res.status).toBe(500);
     expect(res.body.error.code).toBe('INTERNAL_ERROR');
-    expect(res.text).not.toMatch(/ECONNREFUSED|10\.0\.0\.5|root/);
+    expect(res.text).not.toMatch(/ECONNREFUSED|10\.0\.0\.5|postgres/);
   });
 
   it('returns expected AppErrors with their status, code and details', async () => {

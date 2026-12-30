@@ -11,7 +11,7 @@ import { MAX_ADDRESSES } from './accounts.schemas.js';
  * behind the published slug; a Facebook Page link (?ref=) never changes which account is used.
  * Self-service only: every function acts on the signed-in account or on a single-use token.
  *
- * @typedef {{ db: import('mysql2/promise').Pool, config: import('../../config/env.js').AppConfig, mailer: import('../../shared/mail/mailer.js').Mailer, logger?: import('pino').Logger }} Deps
+ * @typedef {{ db: import('../../db/pool.js').PgPool, config: import('../../config/env.js').AppConfig, mailer: import('../../shared/mail/mailer.js').Mailer, logger?: import('pino').Logger }} Deps
  * @typedef {{ businessId: string, slug: string, name: string }} Store
  */
 
@@ -364,8 +364,8 @@ export async function updateProfile({ db }, store, customer, input) {
 /** Which order emails the shopper wants. Sign-in and security emails are always sent. */
 export async function updateNotifications({ db }, store, customer, input) {
   await repo.updateAccount(db, store.businessId, customer.accountId, {
-    notify_order_updates: input.orderUpdates ? 1 : 0,
-    notify_request_updates: input.requestUpdates ? 1 : 0,
+    notify_order_updates: Boolean(input.orderUpdates),
+    notify_request_updates: Boolean(input.requestUpdates),
   });
   return publicAccount(await repo.findAccount(db, store.businessId, customer.accountId));
 }

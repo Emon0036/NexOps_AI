@@ -287,7 +287,7 @@ describe('email verification and change', () => {
     const crossStore = await visitor.post(acct('other-shop', '/email/verify'), { token: token2 });
     expect(crossStore.status).toBe(400);
     await pool.execute(
-      'UPDATE customer_tokens SET expires_at = CURRENT_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE business_id = ? AND used_at IS NULL',
+      "UPDATE customer_tokens SET expires_at = clock_timestamp() - INTERVAL '1 minute' WHERE business_id = ? AND used_at IS NULL",
       [biz.a],
     );
     const expired = await visitor.post(acct('noksha-shop', '/email/verify'), { token: token2 });
@@ -408,7 +408,7 @@ describe('password recovery and change', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     const token = tokenFrom(lastMailTo(email));
     await pool.execute(
-      "UPDATE customer_tokens SET expires_at = CURRENT_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE purpose = 'reset_password' AND used_at IS NULL",
+      "UPDATE customer_tokens SET expires_at = clock_timestamp() - INTERVAL '1 second' WHERE purpose = 'reset_password' AND used_at IS NULL",
     );
     const res = await (
       await shopper()
@@ -541,16 +541,17 @@ describe('sessions, separation and caching', () => {
   it('ends idle and expired sessions', async () => {
     const { client } = await signUp('noksha-shop', 'idle.one@example.test');
     await pool.execute(
-      `UPDATE customer_sessions s JOIN customer_accounts a ON a.id = s.account_id
-          SET s.last_seen_at = CURRENT_TIMESTAMP(3) - INTERVAL 15 DAY
-        WHERE a.email = 'idle.one@example.test'`,
+      `UPDATE customer_sessions s SET last_seen_at = clock_timestamp() - INTERVAL '15 days'
+         FROM customer_accounts a
+        WHERE a.id = s.account_id AND a.email = 'idle.one@example.test'`,
     );
     expect((await client.get(acct('noksha-shop', '/addresses'))).status).toBe(401);
     const second = await signInAs('noksha-shop', 'idle.one@example.test');
     await pool.execute(
-      `UPDATE customer_sessions s JOIN customer_accounts a ON a.id = s.account_id
-          SET s.expires_at = CURRENT_TIMESTAMP(3) - INTERVAL 1 SECOND
-        WHERE a.email = 'idle.one@example.test' AND s.revoked_at IS NULL`,
+      `UPDATE customer_sessions s SET expires_at = clock_timestamp() - INTERVAL '1 second'
+         FROM customer_accounts a
+        WHERE a.id = s.account_id AND a.email = 'idle.one@example.test'
+          AND s.revoked_at IS NULL`,
     );
     expect((await second.client.get(acct('noksha-shop', '/addresses'))).status).toBe(401);
   });
@@ -638,14 +639,14 @@ describe('one account for the whole shop, whichever Page brought the shopper', (
     const [channel] = await pool.execute(
       `INSERT INTO channels
          (business_id, platform, external_account_id, display_name, token_ciphertext, token_nonce, token_auth_tag)
-       VALUES (?, 'facebook_messenger', '990001', 'Noksha Page', ?, ?, ?)`,
+       VALUES (?, 'facebook_messenger', '990001', 'Noksha Page', ?, ?, ?) RETURNING id`,
       [biz.a, randomBytes(48), randomBytes(12), randomBytes(16)],
     );
     const [link] = await pool.execute(
       `INSERT INTO store_page_links
          (store_business_id, channel_business_id, channel_id, ref_slug, linked_by_user_id,
           rights_verified_at, rights_expires_at)
-       VALUES (?, ?, ?, 'noksha-page', ?, CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3) + INTERVAL 30 DAY)`,
+       VALUES (?, ?, ?, 'noksha-page', ?, clock_timestamp(), clock_timestamp() + INTERVAL '30 days') RETURNING id`,
       [biz.a, biz.a, channel.insertId, users.ownerA.id],
     );
     const { client } = await signUp('noksha-shop', 'page.visitor@example.test');
@@ -653,7 +654,7 @@ describe('one account for the whole shop, whichever Page brought the shopper', (
     expect((await client.get(api('/storefronts/noksha-shop?ref=noksha-page'))).status).toBe(200);
 
     await pool.execute(
-      `UPDATE store_page_links SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP(3),
+      `UPDATE store_page_links SET status = 'revoked', revoked_at = clock_timestamp(),
               revoked_by_user_id = ? WHERE id = ?`,
       [users.ownerA.id, link.insertId],
     );
@@ -727,11 +728,11 @@ describe('retention', () => {
     );
     const [old] = await pool.execute(
       `INSERT INTO customer_sessions (business_id, account_id, token_hash, expires_at, revoked_at)
-       VALUES (?, ?, ?, UTC_TIMESTAMP(3) + INTERVAL 1 DAY, UTC_TIMESTAMP(3) - INTERVAL 31 DAY)`,
+       VALUES (?, ?, ?, clock_timestamp() + INTERVAL '1 day', clock_timestamp() - INTERVAL '31 days') RETURNING id`,
       [biz.a, account.id, randomBytes(32)],
     );
     await pool.execute(
-      `UPDATE customer_tokens SET used_at = UTC_TIMESTAMP(3) - INTERVAL 8 DAY
+      `UPDATE customer_tokens SET used_at = clock_timestamp() - INTERVAL '8 days'
         WHERE account_id = ?`,
       [account.id],
     );

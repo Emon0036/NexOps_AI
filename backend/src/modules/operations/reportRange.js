@@ -14,7 +14,8 @@ export const codDueOrder = unpaidOrder + " AND o.payment_method='COD'";
 export const discountedOrder =
   '(o.discount>0 OR EXISTS (SELECT 1 FROM promotion_redemptions r WHERE r.business_id=o.business_id AND r.order_id=o.id))';
 /** Orders returned before partial returns existed have no units on their lines. */
-export const returnedUnits = "IF(o.status='returned',i.quantity,i.returned_quantity)";
+export const returnedUnits =
+  "CASE WHEN o.status='returned' THEN i.quantity ELSE i.returned_quantity END";
 const returnedOrder =
   "(o.status='returned' OR EXISTS (SELECT 1 FROM order_items i WHERE i.business_id=o.business_id AND i.order_id=o.id AND i.returned_quantity>0))";
 const SCOPES = {
@@ -111,7 +112,7 @@ export function orderFilter(
   }
   if (category) {
     clauses.push(
-      'EXISTS (SELECT 1 FROM order_items i JOIN products p ON p.business_id=COALESCE(i.source_business_id,i.business_id) AND p.id=i.product_id WHERE i.business_id=o.business_id AND i.order_id=o.id AND p.category=?)',
+      'EXISTS (SELECT 1 FROM order_items i JOIN products p ON p.business_id=COALESCE(i.source_business_id,i.business_id) AND p.id=i.product_id WHERE i.business_id=o.business_id AND i.order_id=o.id AND lower(p.category)=lower(?))',
     );
     params.push(category);
   }
@@ -122,7 +123,7 @@ export function orderFilter(
   }
   if (request) clauses.push('EXISTS (SELECT 1 FROM order_requests r WHERE r.active_order_id=o.id)');
   if (search) {
-    clauses.push('(o.order_number LIKE ? OR c.name LIKE ?)');
+    clauses.push('(o.order_number ILIKE ? OR c.name ILIKE ?)');
     params.push(containsPattern(search), containsPattern(search));
   }
   return { where: clauses.join(' AND '), params };

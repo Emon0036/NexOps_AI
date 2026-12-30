@@ -252,14 +252,14 @@ describe('Commerce E08 operational retention', () => {
     const [channel] = await pool.execute(
       `INSERT INTO channels
          (business_id,platform,external_account_id,display_name,token_ciphertext,token_nonce,token_auth_tag)
-       VALUES (?,'facebook_messenger',?,'Retention Page',?,?,?)`,
+       VALUES (?,'facebook_messenger',?,'Retention Page',?,?,?) RETURNING id`,
       [biz.a, `ret-${Date.now()}`, randomBytes(32), randomBytes(12), randomBytes(16)],
     );
     const event = async (status, daysAgo) => {
       const [r] = await pool.execute(
         `INSERT INTO meta_webhook_events
            (business_id,channel_id,event_key,message_text,occurred_at,status,updated_at)
-         VALUES (?,?,?,?,UTC_TIMESTAMP(3),?,UTC_TIMESTAMP(3) - INTERVAL ? DAY)`,
+         VALUES (?,?,?,?,clock_timestamp(),?,clock_timestamp() - make_interval(days => ?)) RETURNING id`,
         [biz.a, channel.insertId, randomBytes(32), 'Synthetic message text', status, daysAgo],
       );
       return r.insertId;
@@ -271,7 +271,7 @@ describe('Commerce E08 operational retention', () => {
     const session = async (expiresDaysAgo) => {
       const [r] = await pool.execute(
         `INSERT INTO sessions (user_id, refresh_token_hash, expires_at)
-         VALUES (?, ?, UTC_TIMESTAMP(3) - INTERVAL ? DAY)`,
+         VALUES (?, ?, clock_timestamp() - make_interval(days => ?)) RETURNING id`,
         [users.e08Owner.id, randomBytes(32), expiresDaysAgo],
       );
       return r.insertId;

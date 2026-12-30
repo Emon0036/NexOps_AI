@@ -97,8 +97,8 @@ export async function updateSettings(db, config, membership, actor, input) {
     }
     await repo.saveSettings(conn, membership.businessId, actor.userId, {
       ...next,
-      // MySQL checks CHECK constraints on the proposed insert row before ON DUPLICATE KEY
-      // UPDATE, so the stored acceptance time must be sent again, not left NULL.
+      // Postgres checks CHECK constraints on the proposed insert row before ON CONFLICT
+      // DO UPDATE, so the stored acceptance time must be sent again, not left NULL.
       disclosureAcceptedAt: accepting ? new Date() : (row?.disclosure_accepted_at ?? null),
       disclosureAcceptedBy: accepting ? actor.userId : null,
     });

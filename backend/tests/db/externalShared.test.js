@@ -274,7 +274,7 @@ describe('mapping', () => {
       [shop],
     );
     expect(draft).toMatchObject({ status: 'draft', stock_qty: 0 });
-    expect(Number(draft.storefront_visible)).toBe(0);
+    expect(draft.storefront_visible).toBe(false);
     const mappings = (await connection('woo')).mappings;
     expect(mappings.map((m) => [m.remoteId, m.variantId, m.sourceName, m.problem])).toEqual([
       ['50', '51', null, null],
@@ -416,7 +416,7 @@ describe('what an external order never does', () => {
     expect(rows.length).toBe(3);
     for (const row of rows) expect(Object.values(row).every((value) => value === null)).toBe(true);
     const [[stored]] = await db.execute(
-      "SELECT COUNT(*) n FROM audit_logs WHERE CAST(safe_metadata AS CHAR) LIKE '%rina@%'",
+      "SELECT COUNT(*) n FROM audit_logs WHERE safe_metadata::text LIKE '%rina@%'",
     );
     expect(Number(stored.n)).toBe(0);
   });

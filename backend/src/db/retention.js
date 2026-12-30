@@ -25,57 +25,72 @@ export const RETENTION = Object.freeze({
   batch: 1000,
 });
 
-/** @param {import('mysql2/promise').Pool} db @returns {Promise<Record<string, number>>} */
+/** @param {import('./pool.js').PgPool} db @returns {Promise<Record<string, number>>} */
 export async function purgeOperationalData(db, policy = RETENTION) {
-  // Delete first: clearing the text must not count as activity, so updated_at is kept as is.
+  // Postgres has no DELETE/UPDATE ... LIMIT, so each bounded batch selects its ids first.
+  // Delete first: clearing the text must not count as activity, so updated_at is kept as is
+  // (the set_updated_at trigger respects an explicit assignment).
   const [events] = await db.execute(
-    `DELETE FROM meta_webhook_events
-      WHERE status IN ('processed','ignored','failed')
-        AND updated_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY
-      ORDER BY id LIMIT ?`,
+    `DELETE FROM meta_webhook_events WHERE id IN (
+       SELECT id FROM meta_webhook_events
+        WHERE status IN ('processed','ignored','failed')
+          AND updated_at < clock_timestamp() - make_interval(days => ?::integer)
+        ORDER BY id LIMIT ?)`,
     [String(policy.webhookRowDays), String(policy.batch)],
   );
   const [text] = await db.execute(
     `UPDATE meta_webhook_events SET message_text=NULL, updated_at=updated_at
-      WHERE status IN ('processed','ignored','failed') AND message_text IS NOT NULL
-        AND updated_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY
-      LIMIT ?`,
+      WHERE id IN (
+        SELECT id FROM meta_webhook_events
+         WHERE status IN ('processed','ignored','failed') AND message_text IS NOT NULL
+           AND updated_at < clock_timestamp() - make_interval(days => ?::integer)
+         LIMIT ?)`,
     [String(policy.webhookTextDays), String(policy.batch)],
   );
   const [sessions] = await db.execute(
-    `DELETE FROM sessions
-      WHERE expires_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY
-         OR revoked_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY
-      LIMIT ?`,
+    `DELETE FROM sessions WHERE id IN (
+       SELECT id FROM sessions
+        WHERE expires_at < clock_timestamp() - make_interval(days => ?::integer)
+           OR revoked_at < clock_timestamp() - make_interval(days => ?::integer)
+        LIMIT ?)`,
     [String(policy.sessionDays), String(policy.sessionDays), String(policy.batch)],
   );
   const [customerSessions] = await db.execute(
-    `DELETE FROM customer_sessions
-      WHERE expires_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY
-         OR revoked_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY
-      LIMIT ?`,
+    `DELETE FROM customer_sessions WHERE id IN (
+       SELECT id FROM customer_sessions
+        WHERE expires_at < clock_timestamp() - make_interval(days => ?::integer)
+           OR revoked_at < clock_timestamp() - make_interval(days => ?::integer)
+        LIMIT ?)`,
     [String(policy.sessionDays), String(policy.sessionDays), String(policy.batch)],
   );
   const [customerTokens] = await db.execute(
-    `DELETE FROM customer_tokens
-      WHERE expires_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY
-         OR used_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY
-      LIMIT ?`,
+    `DELETE FROM customer_tokens WHERE id IN (
+       SELECT id FROM customer_tokens
+        WHERE expires_at < clock_timestamp() - make_interval(days => ?::integer)
+           OR used_at < clock_timestamp() - make_interval(days => ?::integer)
+        LIMIT ?)`,
     [String(policy.customerTokenDays), String(policy.customerTokenDays), String(policy.batch)],
   );
   const [messages] = await db.execute(
-    'DELETE FROM contact_messages WHERE created_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY LIMIT ?',
+    `DELETE FROM contact_messages WHERE id IN (
+       SELECT id FROM contact_messages
+        WHERE created_at < clock_timestamp() - make_interval(days => ?::integer)
+        LIMIT ?)`,
     [String(policy.contactMessageDays), String(policy.batch)],
   );
   const [subscribers] = await db.execute(
-    `DELETE FROM newsletter_subscribers
-      WHERE status = 'pending' AND updated_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY
-      LIMIT ?`,
+    `DELETE FROM newsletter_subscribers WHERE id IN (
+       SELECT id FROM newsletter_subscribers
+        WHERE status = 'pending'
+          AND updated_at < clock_timestamp() - make_interval(days => ?::integer)
+        LIMIT ?)`,
     [String(policy.unconfirmedSubscriberDays), String(policy.batch)],
   );
   const [notices] = await db.execute(
-    `DELETE FROM order_notifications
-      WHERE finished_at < UTC_TIMESTAMP(3) - INTERVAL ? DAY LIMIT ?`,
+    `DELETE FROM order_notifications WHERE id IN (
+       SELECT id FROM order_notifications
+        WHERE finished_at < clock_timestamp() - make_interval(days => ?::integer)
+        LIMIT ?)`,
     [String(policy.orderNotificationDays), String(policy.batch)],
   );
   return {

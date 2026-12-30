@@ -29,7 +29,7 @@ import * as requests from './orderRequests.service.js';
 
 const actor = (req) => ({ userId: req.auth.userId, requestId: req.id });
 
-/** @param {{ db: import('mysql2/promise').Pool }} deps */
+/** @param {{ db: import('../../db/pool.js').PgPool }} deps */
 export function operationsRoutes({ db }) {
   return [
     {

@@ -40,7 +40,7 @@ const actor = (req) => ({
  * Workspace routes: the caller's businesses, business profile and overview, team management and
  * the caller's own invitations. Tenant routes rely on the registry for membership (404) and
  * capability (403) checks before any handler runs.
- * @param {{ db: import('mysql2/promise').Pool }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool }} deps
  * @returns {import('../../routing/registerRoutes.js').RouteDefinition[]}
  */
 export function businessRoutes({ db }) {

@@ -11,7 +11,7 @@ async function apply(tx, config, c, event) {
   const { business_id: businessId, id: connectionId } = c;
   const args = [businessId, connectionId, event.remote_id];
   const [[newer]] = await tx.execute(
-    "SELECT id FROM external_events WHERE business_id=? AND connection_id=? AND remote_id=? AND version>? AND NOT (failure <=> 'INVALID_SNAPSHOT') LIMIT 1",
+    "SELECT id FROM external_events WHERE business_id=? AND connection_id=? AND remote_id=? AND version>? AND NOT (failure IS NOT DISTINCT FROM 'INVALID_SNAPSHOT') LIMIT 1",
     [...args, event.version],
   );
   if (newer) return ['ignored', 'OLDER_VERSION'];
@@ -96,16 +96,16 @@ export async function processBatch(db, config) {
   if (!config.commerce.key) return;
   const [rows] = await db.execute(`SELECT e.id,e.business_id,e.connection_id FROM external_events e
  JOIN external_connections c ON c.id=e.connection_id AND c.business_id=e.business_id
- WHERE c.enabled=1 AND e.state='queued' AND e.due<=UTC_TIMESTAMP(3) ORDER BY e.due,e.id LIMIT 10`);
+ WHERE c.enabled=TRUE AND e.state='queued' AND e.due<=clock_timestamp() ORDER BY e.due,e.id LIMIT 10`);
   for (const row of rows)
     await withTransaction(db, async (tx) => {
       const [[c]] = await tx.execute(
-        'SELECT * FROM external_connections WHERE business_id=? AND id=? AND enabled=1 FOR UPDATE',
+        'SELECT * FROM external_connections WHERE business_id=? AND id=? AND enabled=TRUE FOR UPDATE',
         [row.business_id, row.connection_id],
       );
       if (!c) return;
       const [[event]] = await tx.execute(
-        "SELECT * FROM external_events WHERE business_id=? AND connection_id=? AND id=? AND state='queued' AND due<=UTC_TIMESTAMP(3) FOR UPDATE",
+        "SELECT * FROM external_events WHERE business_id=? AND connection_id=? AND id=? AND state='queued' AND due<=clock_timestamp() FOR UPDATE",
         [row.business_id, c.id, row.id],
       );
       if (!event) return;
@@ -130,13 +130,13 @@ export async function processBatch(db, config) {
             : 'queued';
       }
       await tx.execute(
-        `UPDATE external_events SET attempts=attempts+1,state=?,failure=?,due=TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP(3)),
- payload=IF(? IN ('queued','failed'),payload,NULL) WHERE business_id=? AND connection_id=? AND id=?`,
+        `UPDATE external_events SET attempts=attempts+1,state=?,failure=?,due=clock_timestamp() + make_interval(secs => ?),
+ payload=CASE WHEN ? IN ('queued','failed') THEN payload ELSE NULL END WHERE business_id=? AND connection_id=? AND id=?`,
         [state, failure ?? null, 15 * 2 ** event.attempts, state, row.business_id, c.id, row.id],
       );
       if (state === 'done')
         await tx.execute(
-          'UPDATE external_connections SET last_sync=UTC_TIMESTAMP(3) WHERE business_id=? AND id=?',
+          'UPDATE external_connections SET last_sync=clock_timestamp() WHERE business_id=? AND id=?',
           [row.business_id, c.id],
         );
     });

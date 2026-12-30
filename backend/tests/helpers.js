@@ -8,14 +8,12 @@ export const TEST_ORIGIN = 'http://localhost:5173';
 /**
  * A real database target that nothing listens on (local port 1). Unit tests that never touch the
  * database use it; readiness tests use it to exercise the genuine connection-failure path.
- * Tests that need SQL use the isolated TEST_DB_* database instead (tests/db).
+ * Tests that need SQL use the isolated TEST_DATABASE_URL database instead (tests/db).
  */
 export const UNREACHABLE_DB_ENV = Object.freeze({
-  DB_HOST: '127.0.0.1',
-  DB_PORT: '1',
-  DB_NAME: 'nexops_unreachable',
-  DB_USER: 'unit_test',
-  DB_PASSWORD: 'unit-test-password',
+  // Loopback without sslmode (TLS disabled); port 1 keeps it unreachable even
+  // when a local Postgres is running on 5432.
+  DATABASE_URL: 'postgresql://unit_test:unit-test-password@127.0.0.1:1/nexops_unreachable',
 });
 
 /**
@@ -38,6 +36,9 @@ export function testConfig(overrides = {}) {
           REGISTRATION_MODE: 'closed',
           MEDIA_LOCAL_DIR: 'storage/media-test',
           TRUST_PROXY_HOPS: '1',
+          // Production refuses a plain (no-TLS) database URL, loopback included;
+          // keep the unreachable target but demand TLS like a real deployment.
+          DATABASE_URL: `${UNREACHABLE_DB_ENV.DATABASE_URL}?sslmode=verify-full`,
         }
       : overrides.NODE_ENV === 'development'
         ? { BCRYPT_COST: '12' }

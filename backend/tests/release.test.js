@@ -107,6 +107,8 @@ describe('database errors in the log', () => {
         errno: 1062,
         sql: "INSERT INTO customer_accounts (email) VALUES ('person@example.test')",
         sqlMessage: "Duplicate entry 'person@example.test' for key 'uq_customer_accounts_email'",
+        // Postgres errors also carry the offending value in `detail`.
+        detail: 'Key (email)=(person@example.test) already exists.',
       },
     );
     logger.error({ err: error }, 'unhandled error');
@@ -117,6 +119,39 @@ describe('database errors in the log', () => {
 
     logger.error({ err: new TypeError('x is undefined') }, 'unhandled error');
     expect(JSON.parse(lines[1]).err.message).toBe('x is undefined');
+  });
+
+  it('redacts Postgres detail/hint even without sql/sqlMessage fields', () => {
+    const lines = [];
+    const logger = createLogger({ logLevel: 'info' }, { write: (line) => lines.push(line) });
+    // A pg DatabaseError after the pool adapter mapped SQLSTATE 23505 -> ER_DUP_ENTRY:
+    // no `sql`/`sqlMessage`, the offending value is in `detail` (and maybe `hint`).
+    const error = Object.assign(
+      new Error('duplicate key value violates unique constraint "uq_customer_accounts_email"'),
+      {
+        code: 'ER_DUP_ENTRY',
+        sqlState: '23505',
+        severity: 'ERROR',
+        detail: 'Key (email)=(person@example.test) already exists.',
+        hint: 'person@example.test is already registered.',
+        constraint: 'uq_customer_accounts_email',
+        table: 'customer_accounts',
+        column: 'email',
+      },
+    );
+    logger.error({ err: error }, 'unhandled error');
+    expect(lines[0]).not.toMatch(/person@|already exists|already registered/);
+    const { err } = JSON.parse(lines[0]);
+    expect(err).toMatchObject({
+      code: 'ER_DUP_ENTRY',
+      sqlState: '23505',
+      constraint: 'uq_customer_accounts_email',
+      table: 'customer_accounts',
+      column: 'email',
+    });
+    expect(err).not.toHaveProperty('detail');
+    expect(err).not.toHaveProperty('hint');
+    expect(err.stack).toContain('release.test.js');
   });
 });
 

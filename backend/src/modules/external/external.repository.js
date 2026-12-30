@@ -65,15 +65,15 @@ export async function enqueue(db, config, c, data) {
  */
 export async function findSku(tx, businessId, sku) {
   const [own] = await tx.execute(
-    `SELECT p.id,p.name,p.status,p.sku,p.business_id AS sourceId,NULL AS listingId,NULL AS sourceName
- FROM products p WHERE p.business_id=? AND p.sku=? FOR SHARE`,
+    `SELECT p.id,p.name,p.status,p.sku,p.business_id AS "sourceId",NULL AS "listingId",NULL AS "sourceName"
+ FROM products p WHERE p.business_id=? AND lower(p.sku)=lower(?) FOR SHARE`,
     [businessId, sku],
   );
   const [shared] = await tx.execute(
-    `SELECT p.id,p.name,p.status,p.sku,p.business_id AS sourceId,l.id AS listingId,b.name AS sourceName
+    `SELECT p.id,p.name,p.status,p.sku,p.business_id AS "sourceId",l.id AS "listingId",b.name AS "sourceName"
  FROM store_listings l JOIN products p ON p.business_id=l.source_business_id AND p.id=l.product_id
  JOIN businesses b ON b.id=l.source_business_id
- WHERE l.store_business_id=? AND p.sku=? AND ${grantIsEffective('l')} FOR SHARE OF l, p`,
+ WHERE l.store_business_id=? AND lower(p.sku)=lower(?) AND ${grantIsEffective('l')} FOR SHARE OF l, p`,
     [businessId, sku],
   );
   return [...own, ...shared];
@@ -104,23 +104,23 @@ const mappingProblem = (m) =>
 export async function overview(db, config, id, { eventPage = 1, mappingPage = 1 } = {}) {
   if (!config.commerce.key) return { configured: false, connections: [] };
   const [rows] = await db.execute(
-    'SELECT id,provider,enabled,public_id AS publicId,origin,last_sync AS lastSync FROM external_connections WHERE business_id=?',
+    'SELECT id,provider,enabled,public_id AS "publicId",origin,last_sync AS "lastSync" FROM external_connections WHERE business_id=?',
     [id],
   );
   for (const row of rows) {
     row.enabled = Boolean(row.enabled);
     const params = [id, row.id];
     [row.mappings] = await db.execute(
-      `SELECT m.remote_id AS remoteId,NULLIF(m.variant_id,'') AS variantId,m.sku,p.name,p.sku AS localSku,p.status,m.listing_id AS listingId,
+      `SELECT m.remote_id AS "remoteId",NULLIF(m.variant_id,'') AS "variantId",m.sku,p.name,p.sku AS "localSku",p.status,m.listing_id AS "listingId",
  EXISTS(SELECT 1 FROM store_listings l WHERE l.id=m.listing_id AND ${grantIsEffective('l')}) AS granted,
- IF(m.listing_id IS NULL,NULL,b.name) AS sourceName
+ CASE WHEN m.listing_id IS NULL THEN NULL ELSE b.name END AS "sourceName"
  FROM external_mappings m JOIN products p ON p.id=m.product_id AND p.business_id=m.source_business_id
  JOIN businesses b ON b.id=m.source_business_id
  WHERE m.business_id=? AND m.connection_id=? ORDER BY m.remote_id,m.variant_id LIMIT 21 OFFSET ?`,
       [...params, (mappingPage - 1) * 20],
     );
     [row.events] = await db.execute(
-      `SELECT e.id,e.remote_id AS remoteId,e.version,e.state,e.attempts,e.failure,IF(e.state='queued' AND e.attempts>0,e.due,NULL) AS retryAt,x.remote_status AS remoteStatus,o.order_number AS orderNumber,o.status AS localStatus
+      `SELECT e.id,e.remote_id AS "remoteId",e.version,e.state,e.attempts,e.failure,CASE WHEN e.state='queued' AND e.attempts>0 THEN e.due ELSE NULL END AS "retryAt",x.remote_status AS "remoteStatus",o.order_number AS "orderNumber",o.status AS "localStatus"
  FROM external_events e LEFT JOIN external_orders x ON x.business_id=e.business_id AND x.connection_id=e.connection_id AND x.remote_id=e.remote_id
  LEFT JOIN orders o ON o.business_id=e.business_id AND o.id=x.order_id
  WHERE e.business_id=? AND e.connection_id=? ORDER BY e.state IN ('failed','review') DESC,e.id DESC LIMIT 21 OFFSET ?`,
@@ -134,7 +134,7 @@ export async function overview(db, config, id, { eventPage = 1, mappingPage = 1 
       problem: mappingProblem({ ...m, listingId, granted }),
     }));
     const [[open]] = await db.execute(
-      "SELECT COUNT(IF(state='failed',1,NULL)) failed,COUNT(IF(state='review',1,NULL)) review,COUNT(IF(state='queued',1,NULL)) queued FROM external_events WHERE business_id=? AND connection_id=?",
+      "SELECT COUNT(*) FILTER (WHERE state='failed') AS failed,COUNT(*) FILTER (WHERE state='review') AS review,COUNT(*) FILTER (WHERE state='queued') AS queued FROM external_events WHERE business_id=? AND connection_id=?",
       params,
     );
     row.counts = {

@@ -1,74 +1,80 @@
 import { describe, expect, it } from 'vitest';
-import { parseDatabaseConfig } from '../src/config/database.js';
+import { parseDatabaseUrl } from '../src/config/database.js';
 import { assertSafeTestDatabase } from '../src/db/testDatabaseGuard.js';
 
-const remote = {
-  DB_HOST: 'db.example.net',
-  DB_NAME: 'nexops_app',
-  DB_USER: 'nexops',
-  DB_PASSWORD: 'correct-horse-battery',
-};
+const NEON_POOLED =
+  'postgresql://nexops_owner:correct-horse-battery@ep-example-123-pooler.ap-southeast-1.aws.neon.tech/nexops_app?sslmode=verify-full&channel_binding=require';
 
-function parse(overrides, options) {
-  return parseDatabaseConfig({ ...remote, ...overrides }, 'DB_', options);
+function parse(value, name = 'DATABASE_URL') {
+  return parseDatabaseUrl({ [name]: value }, name);
 }
 
-describe('parseDatabaseConfig', () => {
-  it('defaults to verified TLS, port 3306 and a small pool', () => {
-    const { config, issues } = parse({});
+describe('parseDatabaseUrl', () => {
+  it('parses a remote Neon pooled URL with verified TLS and the default port', () => {
+    const { config, issues } = parse(NEON_POOLED);
     expect(issues).toEqual([]);
-    expect(config).toMatchObject({ port: 3306, sslMode: 'verify', connectionLimit: 5 });
+    expect(config).toMatchObject({
+      url: NEON_POOLED,
+      host: 'ep-example-123-pooler.ap-southeast-1.aws.neon.tech',
+      port: 5432,
+      database: 'nexops_app',
+      user: 'nexops_owner',
+      sslMode: 'verify-full',
+    });
   });
 
-  it('reads another prefix (TEST_DB_) independently', () => {
-    const { config } = parseDatabaseConfig(
+  it('reads TEST_DATABASE_URL independently of DATABASE_URL', () => {
+    const { config, issues } = parseDatabaseUrl(
       {
-        TEST_DB_HOST: '127.0.0.1',
-        TEST_DB_NAME: 'x_test',
-        TEST_DB_USER: 'u',
-        TEST_DB_PASSWORD: 'p',
+        DATABASE_URL: NEON_POOLED,
+        TEST_DATABASE_URL: 'postgresql://nexops:nexops@127.0.0.1:5432/nexops_test',
       },
-      'TEST_DB_',
+      'TEST_DATABASE_URL',
     );
-    expect(config).toMatchObject({ host: '127.0.0.1', database: 'x_test' });
+    expect(issues).toEqual([]);
+    expect(config).toMatchObject({ host: '127.0.0.1', port: 5432, database: 'nexops_test' });
   });
 
-  it('treats empty values as missing', () => {
-    expect(parse({ DB_HOST: '' }).issues).toEqual([expect.stringMatching(/^DB_HOST:/)]);
+  it('treats a missing or empty variable as an issue naming the variable', () => {
+    for (const source of [{}, { DATABASE_URL: '' }]) {
+      const { config, issues } = parseDatabaseUrl(source, 'DATABASE_URL');
+      expect(config).toBeUndefined();
+      expect(issues).toEqual([expect.stringMatching(/^DATABASE_URL:/)]);
+    }
+  });
+
+  it('allows a loopback URL without sslmode (TLS disabled)', () => {
+    for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
+      const { config, issues } = parse(`postgresql://nexops:nexops@${host}/nexops_dev`);
+      expect(issues).toEqual([]);
+      expect(config).toMatchObject({ port: 5432, database: 'nexops_dev', sslMode: 'disabled' });
+    }
   });
 
   it.each([
-    [{ DB_PORT: '0' }, /DB_PORT/],
-    [{ DB_NAME: 'app; DROP TABLE users' }, /DB_NAME/],
-    [{ DB_HOST: 'mysql://user:pw@host' }, /DB_HOST/],
-    [{ DB_SSL_MODE: 'prefer' }, /DB_SSL_MODE/],
-    [{ DB_CONNECTION_LIMIT: '500' }, /DB_CONNECTION_LIMIT/],
-    [{ DB_CA_PATH: 'definitely/not/a/file.pem' }, /DB_CA_PATH: file not found/],
-  ])('rejects %o', (overrides, pattern) => {
-    expect(parse(overrides).issues.join('\n')).toMatch(pattern);
+    // Remote hosts must verify the certificate in full; require is not enough.
+    'postgresql://nexops:pw@db.example.net/nexops_app',
+    'postgresql://nexops:pw@db.example.net/nexops_app?sslmode=require',
+    'postgresql://nexops:pw@db.example.net/nexops_app?sslmode=disable',
+    'not a connection string',
+    'mysql://nexops:pw@db.example.net/nexops_app',
+  ])('rejects %s', (value) => {
+    const { config, issues } = parse(value);
+    expect(config).toBeUndefined();
+    expect(issues.join('\n')).toMatch(/DATABASE_URL/);
   });
 
-  it('rejects a password containing whitespace (a pasted connection string)', () => {
-    const { issues } = parse({ DB_PASSWORD: 'pw host=db.example.net' });
-    expect(issues).toEqual(['DB_PASSWORD: contains whitespace; it should hold only the password']);
-  });
-
-  it('allows TLS to be disabled only for a local host outside production', () => {
-    expect(parse({ DB_SSL_MODE: 'disabled' }).issues.join()).toMatch(/only allowed for a local/);
-    expect(parse({ DB_SSL_MODE: 'disabled', DB_HOST: 'localhost' }).issues).toEqual([]);
-    expect(
-      parse({ DB_SSL_MODE: 'disabled', DB_HOST: 'localhost' }, { isProduction: true }).issues,
-    ).toHaveLength(1);
-  });
-
-  it('never puts values in issue messages', () => {
-    const { issues } = parse({ DB_PASSWORD: 'super secret value', DB_PORT: 'secret-port' });
-    expect(issues.join('\n')).not.toMatch(/super|secret-port/);
+  it('never puts the password in issue messages', () => {
+    const { issues } = parse('postgresql://nexops:super-secret-value@db.example.net/nexops_app');
+    expect(issues.join('\n')).toMatch(/DATABASE_URL/);
+    expect(issues.join('\n')).not.toContain('super-secret-value');
+    const malformed = parse('postgresql://nexops:super-secret-value@');
+    expect(malformed.issues.join('\n')).not.toContain('super-secret-value');
   });
 });
 
 describe('assertSafeTestDatabase', () => {
-  const local = { host: '127.0.0.1', port: 3306, database: 'nexops_test' };
+  const local = { host: '127.0.0.1', port: 5432, database: 'nexops_test' };
 
   it('accepts a local database whose name ends in _test', () => {
     expect(() =>
@@ -78,6 +84,7 @@ describe('assertSafeTestDatabase', () => {
 
   it.each([
     [{ ...local, host: 'db.example.net' }, /must be a local server/],
+    [{ ...local, host: 'ep-example-123.ap-southeast-1.aws.neon.tech' }, /local server|neon/i],
     [{ ...local, database: 'nexops' }, /must end with '_test'/],
   ])('refuses %o', (target, pattern) => {
     expect(() => assertSafeTestDatabase(target)).toThrow(pattern);

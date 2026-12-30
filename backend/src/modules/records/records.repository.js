@@ -14,14 +14,14 @@ const paging = ({ page, pageSize }) => [String(pageSize), String((page - 1) * pa
 
 // Named columns only: this table also holds the password hash.
 const ACCOUNT = `a.id, a.name, a.email, a.phone, a.status, a.email_verified_at, a.last_login_at,
-  a.created_at, COUNT(o.id) AS orders, COUNT(IF(o.status='cancelled',1,NULL)) AS cancelled
+  a.created_at, COUNT(o.id) AS orders, COUNT(*) FILTER (WHERE o.status='cancelled') AS cancelled
   FROM customer_accounts a
   LEFT JOIN orders o ON o.business_id=a.business_id AND o.customer_account_id=a.id`;
 
 function accountFilter(businessId, search) {
   if (!search) return { where: 'a.business_id=?', params: [businessId] };
   return {
-    where: 'a.business_id=? AND (a.name LIKE ? OR a.email LIKE ? OR a.phone LIKE ?)',
+    where: 'a.business_id=? AND (a.name ILIKE ? OR a.email ILIKE ? OR a.phone ILIKE ?)',
     params: [businessId, ...Array(3).fill(containsPattern(search))],
   };
 }
@@ -55,7 +55,7 @@ export async function accountRows(db, businessId, limit) {
  * shop. An order has at most one approved cancellation, so the join adds no rows.
  */
 const CANCELLED = `SELECT o.id, o.order_number, o.customer_id, o.total, o.currency, o.source,
-    o.created_at, r.id IS NOT NULL AS asked, r.reason, r.note AS customer_note,
+    o.created_at, CASE WHEN r.id IS NOT NULL THEN 1 ELSE 0 END AS asked, r.reason, r.note AS customer_note,
     COALESCE((SELECT MAX(e.created_at) FROM order_events e
                WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.kind='status'
                  AND e.to_value='cancelled'), o.updated_at) AS cancelled_at
@@ -73,7 +73,7 @@ export async function listCancellations(db, businessId, { by, search, ...query }
   const params = [businessId, businessId];
   if (by) clauses.push(CANCELLED_BY[by]);
   if (search) {
-    clauses.push('(c.name LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)');
+    clauses.push('(c.name ILIKE ? OR c.phone ILIKE ? OR c.email ILIKE ?)');
     params.push(...Array(3).fill(containsPattern(search)));
   }
   const from = `FROM (
@@ -85,7 +85,7 @@ export async function listCancellations(db, businessId, { by, search, ...query }
    WHERE ${clauses.join(' AND ')}`;
   const [[summary]] = await db.execute(
     `SELECT COUNT(*) AS customers, COALESCE(SUM(x.cancelled),0) AS orders,
-            COALESCE(SUM(x.asked),0) AS asked, COALESCE(SUM(x.lost),0) AS lost,
+            COALESCE(SUM(x.asked),0) AS asked, COALESCE(SUM(x.lost),0.00) AS lost,
             MAX(x.currencies)>1 OR COUNT(DISTINCT x.currency)>1 AS mixed, MIN(x.currency) AS currency
        ${from}`,
     params,
@@ -134,14 +134,14 @@ const soldFilter = (businessId, { from, to }) =>
 const SOLD_PRODUCT = `i.product_id, MAX(COALESCE(p.name,i.product_name)) AS name,
   MAX(COALESCE(p.sku,i.product_sku)) AS sku, MAX(p.category) AS category,
   SUM(i.quantity) AS units, SUM(i.returned_quantity) AS returned, COUNT(DISTINCT o.id) AS orders,
-  IF(COUNT(DISTINCT o.currency)<=1,SUM(${KEPT_VALUE}),NULL) AS value, MIN(o.currency) AS currency,
+  CASE WHEN COUNT(DISTINCT o.currency)<=1 THEN SUM(${KEPT_VALUE}) END AS value, MIN(o.currency) AS currency,
   MAX(o.created_at) AS last_sold_at`;
 
 export async function listSoldProducts(db, businessId, query) {
   const { where, params } = soldFilter(businessId, query);
   const [[summary]] = await db.execute(
     `SELECT COUNT(DISTINCT i.product_id) AS products, COALESCE(SUM(${KEPT}),0) AS units,
-            IF(COUNT(DISTINCT o.currency)<=1,COALESCE(SUM(${KEPT_VALUE}),0),NULL) AS value,
+            CASE WHEN COUNT(DISTINCT o.currency)<=1 THEN COALESCE(SUM(${KEPT_VALUE}),0.00) END AS value,
             MIN(o.currency) AS currency ${SOLD} WHERE ${where}`,
     params,
   );
@@ -237,8 +237,8 @@ export async function damagedStock(db, businessId, range, limit) {
        FROM inventory_movements m JOIN products p ON p.business_id=m.business_id AND p.id=m.product_id
       WHERE m.business_id=? AND m.order_id IS NULL AND m.delta_qty<0
         AND m.created_at>=? AND m.created_at<?
-        AND (m.reason LIKE '%damage%' OR m.reason LIKE '%defect%' OR m.reason LIKE '%faulty%'
-             OR m.reason LIKE '%broken%')
+        AND (m.reason ILIKE '%damage%' OR m.reason ILIKE '%defect%' OR m.reason ILIKE '%faulty%'
+             OR m.reason ILIKE '%broken%')
       ORDER BY m.id DESC LIMIT ?`,
     [businessId, ...bounds(range), String(limit)],
   );
@@ -250,8 +250,8 @@ export async function damagedStock(db, businessId, range, limit) {
 export async function customerRows(db, businessId, limit) {
   const [rows] = await db.execute(
     `SELECT c.name, c.phone, c.email, c.city, c.area, c.status, c.notes, c.created_at,
-            COUNT(o.id) AS orders, COUNT(IF(o.status='cancelled',1,NULL)) AS cancelled,
-            IF(COUNT(DISTINCT o.currency)<=1,COALESCE(SUM(IF(${eligibleOrder},o.total,0)),0),NULL) AS value,
+            COUNT(o.id) AS orders, COUNT(*) FILTER (WHERE o.status='cancelled') AS cancelled,
+            CASE WHEN COUNT(DISTINCT o.currency)<=1 THEN COALESCE(SUM(o.total) FILTER (WHERE ${eligibleOrder}),0.00) END AS value,
             MAX(o.created_at) AS last_order_at
        FROM customers c LEFT JOIN orders o ON o.business_id=c.business_id AND o.customer_id=c.id
       WHERE c.business_id=? GROUP BY c.id ORDER BY c.created_at DESC, c.id DESC LIMIT ?`,

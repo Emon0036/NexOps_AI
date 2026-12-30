@@ -1,40 +1,47 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, describe, expect, it } from 'vitest';
-import { normalizeCertificate, parseDatabaseConfig } from '../src/config/database.js';
-import { dumpStatements, isCompleteDump } from '../src/db/transfer.js';
+import { describe, expect, it } from 'vitest';
+import { parseDatabaseUrl } from '../src/config/database.js';
 import { buildTestApp } from './helpers.js';
 
-const BODY = `${'A'.repeat(64)}\n${'b'.repeat(20)}==`;
-const PEM = `-----BEGIN CERTIFICATE-----\n${BODY}\n-----END CERTIFICATE-----\n`;
+// The cloud database is reached through CLOUD_DATABASE_URL, Neon's direct
+// (non-pooler) string. There is no CA certificate to configure anymore: the
+// URL itself must demand sslmode=verify-full. (The cloud script additionally
+// refuses a local host; that check lives with the script, not the parser.)
+describe('CLOUD_DATABASE_URL', () => {
+  const direct =
+    'postgresql://nexops_owner:correct-horse-battery@ep-example-123.ap-southeast-1.aws.neon.tech/nexops_app?sslmode=verify-full&channel_binding=require';
 
-describe('CA certificate given as text', () => {
-  it.each([
-    ['as downloaded', PEM],
-    ['with Windows line endings', PEM.replaceAll('\n', '\r\n')],
-    ['pasted into one line', PEM.replaceAll('\n', ' ')],
-    ['with escaped line breaks', PEM.replaceAll('\n', '\\n')],
-  ])('is rebuilt %s', (_label, text) => {
-    expect(normalizeCertificate(text)).toBe(PEM);
-  });
-
-  it('keeps every certificate of a bundle', () => {
-    expect(normalizeCertificate(PEM + PEM)).toBe(PEM + PEM);
-  });
-
-  it('refuses incomplete text, and a file and text together, without echoing the value', () => {
-    const env = { DB_HOST: 'db.example.com', DB_NAME: 'app', DB_USER: 'app', DB_PASSWORD: 'pw' };
-    const bad = parseDatabaseConfig({ ...env, DB_CA_CERT: 'MIIB-not-a-cert' }, 'DB_');
-    expect(bad.issues.join()).toMatch(/DB_CA_CERT: must hold the whole certificate/);
-    expect(bad.issues.join()).not.toContain('MIIB');
-    const both = parseDatabaseConfig(
-      { ...env, DB_CA_CERT: PEM, DB_CA_PATH: import.meta.filename },
-      'DB_',
+  it('parses a direct Neon URL with verified TLS', () => {
+    const { config, issues } = parseDatabaseUrl(
+      { CLOUD_DATABASE_URL: direct },
+      'CLOUD_DATABASE_URL',
     );
-    expect(both.issues.join()).toMatch(/not both/);
-    expect(parseDatabaseConfig({ ...env, DB_CA_CERT: PEM }, 'DB_').config.caCert).toBe(PEM);
+    expect(issues).toEqual([]);
+    expect(config).toMatchObject({
+      host: 'ep-example-123.ap-southeast-1.aws.neon.tech',
+      port: 5432,
+      database: 'nexops_app',
+      sslMode: 'verify-full',
+    });
+  });
+
+  it.each([
+    'postgresql://nexops_owner:pw@ep-example-123.ap-southeast-1.aws.neon.tech/nexops_app',
+    'postgresql://nexops_owner:pw@ep-example-123.ap-southeast-1.aws.neon.tech/nexops_app?sslmode=require',
+  ])('refuses a cloud URL without verify-full: %s', (value) => {
+    const { config, issues } = parseDatabaseUrl(
+      { CLOUD_DATABASE_URL: value },
+      'CLOUD_DATABASE_URL',
+    );
+    expect(config).toBeUndefined();
+    expect(issues.join('\n')).toMatch(/CLOUD_DATABASE_URL/);
+    expect(issues.join('\n')).not.toContain(':pw@');
+  });
+
+  it('names the variable when it is missing', () => {
+    const { config, issues } = parseDatabaseUrl({}, 'CLOUD_DATABASE_URL');
+    expect(config).toBeUndefined();
+    expect(issues).toEqual([expect.stringMatching(/^CLOUD_DATABASE_URL:/)]);
   });
 });
 
@@ -58,35 +65,5 @@ describe('visitor address behind the hosting platform', () => {
     const app = buildTestApp();
     const first = remaining(await hits(app, { 'CF-Connecting-IP': '203.0.113.1' }));
     expect(remaining(await hits(app, { 'CF-Connecting-IP': '203.0.113.2' }))).toBe(first - 1);
-  });
-});
-
-describe('reading a database copy', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'nexops-dump-'));
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
-  const file = (name, text) => {
-    writeFileSync(join(dir, name), text);
-    return join(dir, name);
-  };
-
-  it('yields whole statements, also when a value holds a semicolon', async () => {
-    const path = file(
-      'ok.sql',
-      "-- header\nCREATE TABLE a (\n  x TEXT\n);\nINSERT INTO a VALUES ('p;\\nq; r');\n-- Dump completed on today\n",
-    );
-    expect(await Array.fromAsync(dumpStatements(path))).toEqual([
-      'CREATE TABLE a (\n  x TEXT\n)',
-      "INSERT INTO a VALUES ('p;\\nq; r')",
-    ]);
-    expect(await isCompleteDump(path)).toBe(true);
-  });
-
-  it('refuses a cut-off file and one that switches databases', async () => {
-    const cut = file('cut.sql', 'CREATE TABLE a (\n  x INT\n');
-    expect(await isCompleteDump(cut)).toBe(false);
-    await expect(Array.fromAsync(dumpStatements(cut))).rejects.toThrow(/middle of a statement/);
-    await expect(
-      Array.fromAsync(dumpStatements(file('use.sql', 'USE `other`;\n'))),
-    ).rejects.toThrow(/switches/);
   });
 });

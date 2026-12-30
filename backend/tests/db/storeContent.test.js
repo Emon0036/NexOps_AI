@@ -542,9 +542,9 @@ describe('newsletter', () => {
     const guest = await browser(app);
     ok(await guest.post(shop('/newsletter'), { email: 'never@example.test' }), 202);
     await pool.execute(
-      "UPDATE newsletter_subscribers SET updated_at = updated_at - INTERVAL 8 DAY WHERE status = 'pending'",
+      "UPDATE newsletter_subscribers SET updated_at = updated_at - INTERVAL '8 days' WHERE status = 'pending'",
     );
-    await pool.execute('UPDATE contact_messages SET created_at = created_at - INTERVAL 366 DAY');
+    await pool.execute("UPDATE contact_messages SET created_at = created_at - INTERVAL '366 days'");
     const result = await purgeOperationalData(pool);
     expect(result.unconfirmedSubscribersDeleted).toBe(1);
     expect(result.contactMessagesDeleted).toBe(1);

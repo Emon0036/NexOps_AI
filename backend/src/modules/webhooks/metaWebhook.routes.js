@@ -138,7 +138,7 @@ function readMessageEvents(payload) {
 
 /**
  * The callback is intentionally public only for Meta's challenge and signed event requests.
- * @param {{ db: import('mysql2/promise').Pool, config: import('../../config/env.js').AppConfig }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, config: import('../../config/env.js').AppConfig }} deps
  * @returns {import('../../routing/registerRoutes.js').RouteDefinition[]}
  */
 export function metaWebhookRoutes({ db, config }) {

@@ -89,17 +89,17 @@ async function seedConversation(businessId, pageId, contactName, psid, messages)
   const [channel] = await pool.execute(
     `INSERT INTO channels
        (business_id,platform,external_account_id,display_name,token_ciphertext,token_nonce,token_auth_tag)
-     VALUES (?,'facebook_messenger',?,'Page',?,?,?)`,
+     VALUES (?,'facebook_messenger',?,'Page',?,?,?) RETURNING id`,
     [businessId, pageId, encrypted.ciphertext, encrypted.nonce, encrypted.authTag],
   );
   const [contact] = await pool.execute(
     `INSERT INTO channel_contacts (business_id,channel_id,external_user_id,display_name)
-     VALUES (?,?,?,?)`,
+     VALUES (?,?,?,?) RETURNING id`,
     [businessId, channel.insertId, psid, contactName],
   );
   const [conversation] = await pool.execute(
     `INSERT INTO conversations (business_id,channel_id,contact_id,external_conversation_id,last_message_at)
-     VALUES (?,?,?,?,UTC_TIMESTAMP(3))`,
+     VALUES (?,?,?,?,clock_timestamp()) RETURNING id`,
     [businessId, channel.insertId, contact.insertId, `t_${pageId}`],
   );
   let offset = messages.length;
@@ -107,7 +107,7 @@ async function seedConversation(businessId, pageId, contactName, psid, messages)
     await pool.execute(
       `INSERT INTO messages
          (business_id,conversation_id,external_message_id,direction,message_text,sender_name,sent_at,delivery_status)
-       VALUES (?,?,?,?,?,?,UTC_TIMESTAMP(3) - INTERVAL ? SECOND,?)`,
+       VALUES (?,?,?,?,?,?,clock_timestamp() - make_interval(secs => ?),?)`,
       [
         businessId,
         conversation.insertId,
@@ -575,7 +575,7 @@ describe('AI reply suggestions', () => {
     }
     const [columns] = await pool.execute(
       `SELECT column_name AS name FROM information_schema.columns
-        WHERE table_schema=DATABASE() AND table_name='ai_usage'`,
+        WHERE table_schema = 'public' AND table_name='ai_usage'`,
     );
     expect(columns.map((column) => column.name)).not.toEqual(
       expect.arrayContaining([expect.stringMatching(/text|prompt$|reply|content|message/)]),

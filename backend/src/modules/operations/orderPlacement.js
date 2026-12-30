@@ -237,7 +237,7 @@ async function replay(db, req, existing) {
  * The earlier order for this request key, as a replay (or a 409 if the payload differs);
  * null when the key is new. Lets callers answer a retry before re-validating a cart whose
  * products may have changed since the first, successful request.
- * @param {import('mysql2/promise').Pool} db
+ * @param {import('../../db/pool.js').PgPool} db
  * @param {{ businessId: string, requestKey?: string, requestHash?: string, trackingTtlDays?: number }} req
  */
 export async function replayExisting(db, req) {
@@ -247,7 +247,7 @@ export async function replayExisting(db, req) {
 }
 
 /**
- * @param {import('mysql2/promise').Pool} db
+ * @param {import('../../db/pool.js').PgPool} db
  * @param {{
  *   businessId: string,
  *   actor: { userId: string | null, requestId?: string },

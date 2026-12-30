@@ -24,7 +24,7 @@ export function sanitizeAuditMetadata(metadata) {
 
 /**
  * Appends one audit event.
- * @param {import('mysql2/promise').Pool | import('mysql2/promise').PoolConnection} db
+ * @param {import('../../db/pool.js').PgPool | import('../../db/pool.js').PgConnection} db
  * @param {{
  *   action: string,
  *   resourceType: string,

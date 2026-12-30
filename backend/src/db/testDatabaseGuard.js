@@ -5,18 +5,20 @@ import { isLoopbackHost } from '../config/database.js';
  * the target must be a local server, a database whose name ends in `_test`, and not the app's
  * own database. Throws with a message naming the rule (never credentials).
  *
- * @param {import('../config/database.js').DatabaseConfig} test   The TEST_DB_* settings.
- * @param {import('../config/database.js').DatabaseConfig} [app]  The DB_* settings, if any.
+ * @param {import('../config/database.js').DatabaseConfig} test   The TEST_DATABASE_URL settings.
+ * @param {import('../config/database.js').DatabaseConfig} [app]  The DATABASE_URL settings, if any.
  */
 export function assertSafeTestDatabase(test, app) {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('Refusing to use a test database while NODE_ENV=production');
   }
-  if (!isLoopbackHost(test.host)) {
-    throw new Error('TEST_DB_HOST must be a local server (localhost, 127.0.0.1 or ::1)');
+  if (/neon\.tech$/i.test(test.host) || !isLoopbackHost(test.host)) {
+    throw new Error(
+      'TEST_DATABASE_URL must be a local server (localhost, 127.0.0.1 or ::1), never Neon',
+    );
   }
   if (!/_test$/.test(test.database)) {
-    throw new Error("TEST_DB_NAME must end with '_test'");
+    throw new Error("TEST_DATABASE_URL database name must end with '_test'");
   }
   if (
     app &&
@@ -25,6 +27,6 @@ export function assertSafeTestDatabase(test, app) {
       (isLoopbackHost(app.host) && isLoopbackHost(test.host))) &&
     app.port === test.port
   ) {
-    throw new Error('TEST_DB_* must point to a different database than DB_*');
+    throw new Error('TEST_DATABASE_URL must point to a different database than DATABASE_URL');
   }
 }

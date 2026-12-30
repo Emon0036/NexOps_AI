@@ -7,6 +7,8 @@ import { TEST_AUTH_ENV, UNREACHABLE_DB_ENV } from './helpers.js';
 const DB = { ...UNREACHABLE_DB_ENV, ...TEST_AUTH_ENV, BCRYPT_COST: '12' };
 const PRODUCTION = {
   ...DB,
+  // Production refuses plain database connections, loopback included.
+  DATABASE_URL: `${UNREACHABLE_DB_ENV.DATABASE_URL}?sslmode=verify-full`,
   REGISTRATION_MODE: 'closed',
   MEDIA_LOCAL_DIR: '/srv/nexops/media',
   TRUST_PROXY_HOPS: '1',
@@ -24,13 +26,14 @@ describe('loadConfig', () => {
       logLevel: 'info',
       trustProxyHops: 0,
       database: {
+        url: 'postgresql://unit_test:unit-test-password@127.0.0.1:1/nexops_unreachable',
         host: '127.0.0.1',
         port: 1,
         database: 'nexops_unreachable',
         user: 'unit_test',
         password: 'unit-test-password',
-        sslMode: 'verify',
-        caPath: undefined,
+        sslMode: 'disabled',
+        poolMax: 5,
         connectionLimit: 5,
       },
       auth: {
@@ -96,9 +99,7 @@ describe('loadConfig', () => {
 
   it('fails closed when a required variable is missing', () => {
     expect(() => loadConfig({})).toThrow(/APP_ORIGIN/);
-    expect(() => loadConfig({ APP_ORIGIN: 'http://localhost:5173' })).toThrow(
-      /DB_HOST[\s\S]*DB_NAME[\s\S]*DB_USER[\s\S]*DB_PASSWORD/,
-    );
+    expect(() => loadConfig({ APP_ORIGIN: 'http://localhost:5173' })).toThrow(/DATABASE_URL/);
   });
 
   it.each([
@@ -107,6 +108,8 @@ describe('loadConfig', () => {
     [{ NODE_ENV: 'staging' }, /NODE_ENV/],
     [{ APP_ORIGIN: 'javascript:alert(1)' }, /APP_ORIGIN/],
     [{ TRUST_PROXY_HOPS: '-1' }, /TRUST_PROXY_HOPS/],
+    [{ DATABASE_URL: 'postgresql://nexops:pw@db.example.net/nexops_app' }, /DATABASE_URL/],
+    [{ DATABASE_POOL_MAX: '500' }, /DATABASE_POOL_MAX/],
   ])('rejects invalid values %o', (overrides, pattern) => {
     expect(() => loadConfig({ APP_ORIGIN: 'http://localhost:5173', ...DB, ...overrides })).toThrow(
       pattern,

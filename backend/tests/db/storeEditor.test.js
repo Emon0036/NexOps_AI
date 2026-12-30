@@ -637,7 +637,7 @@ describe('Commerce 2.2 E01B shared-store rendering', () => {
     const [channel] = await pool.execute(
       `INSERT INTO channels
          (business_id,platform,external_account_id,display_name,token_ciphertext,token_nonce,token_auth_tag)
-       VALUES (?,'facebook_messenger','880001','Noksha',?,?,?)`,
+       VALUES (?,'facebook_messenger','880001','Noksha',?,?,?) RETURNING id`,
       [biz.noksha, encrypted.ciphertext, encrypted.nonce, encrypted.authTag],
     );
     const link = await owner.post(store('/pages'), { channelId: String(channel.insertId) });

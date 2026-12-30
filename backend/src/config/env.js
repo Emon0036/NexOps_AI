@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { parseDatabaseConfig } from './database.js';
+import { parseAppDatabaseConfig } from './database.js';
 
 /** Default local mail catcher directory: backend/storage/mail-outbox (git-ignored). */
 export const DEFAULT_MAIL_OUTBOX_DIR = fileURLToPath(
@@ -288,7 +288,8 @@ const envSchema = z
  * @property {string} logLevel
  * @property {number} trustProxyHops
  * @property {string} [clientIpHeader]
- * @property {Readonly<import('./database.js').DatabaseConfig>} database  App database (`DB_*`).
+ * @property {Readonly<import('./database.js').DatabaseConfig>} database  App database
+ *   (`DATABASE_URL`, Neon pooled; `database.direct` holds `DIRECT_DATABASE_URL` when set).
  * @property {Readonly<AuthConfig>} auth
  * @property {Readonly<MediaConfig>} media
  * @property {Readonly<CommerceConfig>} commerce
@@ -328,7 +329,7 @@ export function loadConfig(source = process.env) {
   const issues = result.success
     ? []
     : result.error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`);
-  const database = parseDatabaseConfig(source, 'DB_', {
+  const database = parseAppDatabaseConfig(source, {
     isProduction: result.success && result.data.NODE_ENV === 'production',
   });
   issues.push(...database.issues);

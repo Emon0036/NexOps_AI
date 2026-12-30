@@ -103,7 +103,7 @@ async function seedChannel(businessId, pageId) {
   const [channel] = await pool.execute(
     `INSERT INTO channels
        (business_id,platform,external_account_id,display_name,token_ciphertext,token_nonce,token_auth_tag)
-     VALUES (?,'facebook_messenger',?,'Page',?,?,?)`,
+     VALUES (?,'facebook_messenger',?,'Page',?,?,?) RETURNING id`,
     [businessId, pageId, encrypted.ciphertext, encrypted.nonce, encrypted.authTag],
   );
   return String(channel.insertId);
@@ -115,12 +115,12 @@ async function seedConversation(businessId, channelId) {
   const psid = `77000${seq}`;
   const [contact] = await pool.execute(
     `INSERT INTO channel_contacts (business_id,channel_id,external_user_id,display_name)
-     VALUES (?,?,?,'Test Customer')`,
+     VALUES (?,?,?,'Test Customer') RETURNING id`,
     [businessId, channelId, psid],
   );
   const [conversation] = await pool.execute(
     `INSERT INTO conversations (business_id,channel_id,contact_id,external_conversation_id,last_message_at)
-     VALUES (?,?,?,?,UTC_TIMESTAMP(3))`,
+     VALUES (?,?,?,?,clock_timestamp()) RETURNING id`,
     [businessId, channelId, contact.insertId, `t_auto_${seq}`],
   );
   return String(conversation.insertId);
@@ -132,7 +132,7 @@ async function addMessage(businessId, conversationId, direction, text, ageSecond
   const [result] = await pool.execute(
     `INSERT INTO messages
        (business_id,conversation_id,external_message_id,direction,message_text,sender_name,sent_at,delivery_status)
-     VALUES (?,?,?,?,?,?,UTC_TIMESTAMP(3) - INTERVAL ? SECOND,?)`,
+     VALUES (?,?,?,?,?,?,clock_timestamp() - make_interval(secs => ?),?) RETURNING id`,
     [
       businessId,
       conversationId,
@@ -150,9 +150,10 @@ async function addMessage(businessId, conversationId, direction, text, ageSecond
 async function setSettings(businessId, { enabled, autopilot }) {
   await pool.execute(
     `INSERT INTO ai_settings (business_id, enabled, autopilot_enabled, disclosure_accepted_at)
-     VALUES (?, ?, ?, UTC_TIMESTAMP(3))
-     ON DUPLICATE KEY UPDATE enabled=VALUES(enabled), autopilot_enabled=VALUES(autopilot_enabled),
-       disclosure_accepted_at=COALESCE(disclosure_accepted_at, VALUES(disclosure_accepted_at))`,
+     VALUES (?, ?, ?, clock_timestamp())
+     ON CONFLICT (business_id) DO UPDATE SET enabled=EXCLUDED.enabled,
+       autopilot_enabled=EXCLUDED.autopilot_enabled,
+       disclosure_accepted_at=COALESCE(ai_settings.disclosure_accepted_at, EXCLUDED.disclosure_accepted_at)`,
     [businessId, enabled, autopilot],
   );
 }
@@ -193,7 +194,7 @@ beforeAll(async () => {
   );
   const [product] = await pool.execute(
     `INSERT INTO products (business_id,name,sku,category,price,cost,stock_qty,low_stock_at)
-     VALUES (?,'Cotton Panjabi','PJ-1','Clothing','1250.00','400.00',4,5)`,
+     VALUES (?,'Cotton Panjabi','PJ-1','Clothing','1250.00','400.00',4,5) RETURNING id`,
     [biz.a],
   );
   CONFIDENT.sources = [`product:${product.insertId}`];

@@ -35,7 +35,7 @@ export const JSON_BODY_LIMIT = '100kb';
  * All /api/v1 route definitions. Every route goes through registerRoutes, which applies the
  * authentication, membership and permission middleware its access level requires and refuses
  * public routes that are not on the explicit allowlist.
- * @param {{ db: import('mysql2/promise').Pool, config: import('./config/env.js').AppConfig, storage?: import('./shared/storage/mediaStorage.js').MediaStorage, realtime?: { io: import('socket.io').Server | null }, mailer?: import('./shared/mail/mailer.js').Mailer, logger?: import('pino').Logger }} deps
+ * @param {{ db: import('./db/pool.js').PgPool, config: import('./config/env.js').AppConfig, storage?: import('./shared/storage/mediaStorage.js').MediaStorage, realtime?: { io: import('socket.io').Server | null }, mailer?: import('./shared/mail/mailer.js').Mailer, logger?: import('pino').Logger }} deps
  */
 export function apiRouteDefinitions(deps) {
   const storage = deps.storage ?? createMediaStorage(deps.config.media, deps.db);
@@ -65,7 +65,7 @@ export function apiRouteDefinitions(deps) {
  * @param {{
  *   config: import('./config/env.js').AppConfig,
  *   logger: import('pino').Logger,
- *   db: import('mysql2/promise').Pool,
+ *   db: import('./db/pool.js').PgPool,
  *   extraRoutes?: import('./routing/registerRoutes.js').RouteDefinition[],
  *   mailer?: import('./shared/mail/mailer.js').Mailer,
  * }} deps

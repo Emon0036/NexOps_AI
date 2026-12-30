@@ -35,7 +35,7 @@ function generationLimit(limit) {
 /**
  * AI reply suggestion routes. Owners configure; owners, managers and agents request drafts;
  * viewers are denied by the capability policy. Nothing here sends a message.
- * @param {{ db: import('mysql2/promise').Pool, config: import('../../config/env.js').AppConfig }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, config: import('../../config/env.js').AppConfig }} deps
  */
 export function aiRoutes({ db, config }) {
   const limitGeneration = generationLimit(config.ai.userRequestsPer15Min);

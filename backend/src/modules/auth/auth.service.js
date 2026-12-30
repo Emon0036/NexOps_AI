@@ -32,7 +32,7 @@ export function publicUser(row) {
 
 /**
  * Creates a session with a fresh refresh token (stored hashed) and signs its access token.
- * @param {import('mysql2/promise').PoolConnection} conn
+ * @param {import('../../db/pool.js').PgConnection} conn
  * @param {import('../../config/env.js').AuthConfig} auth
  * @param {string} userId
  * @returns {Promise<SessionTokens>}
@@ -60,7 +60,7 @@ async function revokePresentedSession(conn, presentedRefreshToken) {
 }
 
 /**
- * @param {{ db: import('mysql2/promise').Pool, auth: import('../../config/env.js').AuthConfig }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, auth: import('../../config/env.js').AuthConfig }} deps
  * @param {{ name: string, email: string, password: string }} input  Validated and normalized.
  * @param {{ requestId: string, presentedRefreshToken?: string }} context
  */
@@ -102,7 +102,7 @@ export async function register({ db, auth }, input, context) {
 /**
  * Verifies credentials with one generic failure for unknown email, wrong password and disabled
  * account, and comparable timing in all three cases.
- * @param {{ db: import('mysql2/promise').Pool, auth: import('../../config/env.js').AuthConfig }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, auth: import('../../config/env.js').AuthConfig }} deps
  * @param {{ email: string, password: string }} input
  * @param {{ requestId: string, presentedRefreshToken?: string }} context
  */
@@ -147,7 +147,7 @@ export async function login({ db, auth }, input, context) {
  * - previous token reused within the grace window: 409 REFRESH_CONFLICT, nothing changes (a
  *   parallel tab already rotated; the browser now holds the new cookie);
  * - previous token reused later: replay; the session is revoked and 401 returned.
- * @param {{ db: import('mysql2/promise').Pool, auth: import('../../config/env.js').AuthConfig }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, auth: import('../../config/env.js').AuthConfig }} deps
  * @param {string | undefined} refreshToken
  * @param {{ requestId: string }} context
  * @returns {Promise<SessionTokens & { userId: string }>}
@@ -246,7 +246,7 @@ export async function logoutAll({ db }, { userId }, context) {
 /**
  * Changes the password after checking the current one, revokes every session (all devices),
  * then starts one new session for this browser.
- * @param {{ db: import('mysql2/promise').Pool, auth: import('../../config/env.js').AuthConfig }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, auth: import('../../config/env.js').AuthConfig }} deps
  * @param {{ userId: string }} subject
  * @param {{ currentPassword: string, newPassword: string }} input
  * @param {{ requestId: string }} context

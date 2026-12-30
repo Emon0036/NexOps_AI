@@ -52,5 +52,6 @@ Thumbs.db
 
 # Database copies hold customer data
 *.sql.partial
+*.dump
 /db-backups/
 /backend/db-backups/

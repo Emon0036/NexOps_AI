@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { acquireAdvisoryLock, createDatabasePool } from './pool.js';
 
 /** The repository's migrations folder (`database/migrations`). */
 export const MIGRATIONS_DIR = fileURLToPath(
@@ -13,13 +14,12 @@ export const LOCK_NAME = 'nexops_schema_migrations';
 const LOCK_TIMEOUT_SECONDS = 10;
 
 const HISTORY_TABLE_SQL = `CREATE TABLE IF NOT EXISTS schema_migrations (
-  version CHAR(4) NOT NULL,
-  name VARCHAR(100) NOT NULL,
-  checksum CHAR(64) NOT NULL,
-  execution_ms INT UNSIGNED NOT NULL,
-  applied_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (version)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`;
+  version char(4) PRIMARY KEY,
+  name varchar(100) NOT NULL,
+  checksum char(64) NOT NULL,
+  execution_ms integer NOT NULL,
+  applied_at timestamptz(3) NOT NULL DEFAULT clock_timestamp()
+)`;
 
 /** A migration problem that needs a person: an edited, missing, out-of-order or failing file. */
 export class MigrationError extends Error {
@@ -39,7 +39,8 @@ export class MigrationError extends Error {
 
 /**
  * Splits a migration into statements. Migrations are trusted repository files written as one
- * statement per `;` at the end of a line, with `--` comment lines; no procedures or DELIMITER.
+ * statement per `;` at the end of a line, with `--` comment lines; no dollar-quoted bodies
+ * spanning lines (the one trigger function in 0001 is written on a single line for this).
  * @param {string} sql
  * @returns {string[]}
  */
@@ -125,7 +126,7 @@ export function planMigrations(migrations, applied, { allowNewer = false } = {})
 }
 
 /**
- * @param {import('mysql2/promise').PoolConnection} connection
+ * @param {import('./pool.js').PgConnection | import('./pool.js').PgPool} connection
  */
 async function readHistory(connection) {
   const [rows] = await connection.query(
@@ -140,7 +141,14 @@ async function readHistory(connection) {
  */
 export async function countPendingMigrations(pool, dir = MIGRATIONS_DIR) {
   const history = await readHistory(pool).catch((error) => {
-    if (error?.code === 'ER_NO_SUCH_TABLE') return []; // An empty database: everything is pending.
+    // An empty database: everything is pending. (The adapter maps 42P01 to
+    // ER_NO_SUCH_TABLE; accept the raw SQLSTATE too for pools that bypass it.)
+    if (
+      error?.code === 'ER_NO_SUCH_TABLE' ||
+      error?.sqlState === '42P01' ||
+      error?.code === '42P01'
+    )
+      return [];
     throw error;
   });
   const applied = new Set(history.map((row) => row.version));
@@ -148,12 +156,29 @@ export async function countPendingMigrations(pool, dir = MIGRATIONS_DIR) {
 }
 
 /**
- * Applies pending migrations in order, holding a named lock so two runners cannot interleave.
- * Each migration is recorded only after all its statements succeed. MySQL DDL commits
- * implicitly, so a failure part-way through a migration is NOT rolled back: the error names the
- * migration and statement so it can be repaired by hand before re-running.
+ * A pool for migrations: the direct (non-pooler) endpoint when DIRECT_DATABASE_URL is
+ * configured, because the session advisory lock below does not survive PgBouncer
+ * transaction pooling. Locally there is only one string, so this is the app config.
+ * @param {import('../config/database.js').DatabaseConfig} config
+ * @param {{ logger?: import('pino').Logger }} [options]
+ */
+export function createMigrationPool(config, options) {
+  const direct = config.direct ?? config;
+  // The advisory lock holds one connection for the whole run; migrations need another.
+  return createDatabasePool(
+    { ...direct, poolMax: Math.max(2, direct.poolMax ?? direct.connectionLimit ?? 2) },
+    options,
+  );
+}
+
+/**
+ * Applies pending migrations in order, holding a session advisory lock so two runners
+ * cannot interleave. The pool must be on the direct endpoint (createMigrationPool).
+ * Each migration's statements and its history row commit in ONE transaction: Postgres
+ * DDL is transactional, so a failure rolls the whole file back and the fix is simply
+ * to correct the cause and re-run — no partial schema to repair by hand.
  *
- * @param {import('mysql2/promise').Pool} pool
+ * @param {import('./pool.js').PgPool} pool
  * @param {{ dir?: string, dryRun?: boolean, allowNewer?: boolean, log?: (message: string) => void }} [options]
  * @returns {Promise<{ applied: string[], pending: string[], alreadyApplied: number }>}
  */
@@ -162,21 +187,13 @@ export async function runMigrations(
   { dir = MIGRATIONS_DIR, dryRun = false, allowNewer = false, log } = {},
 ) {
   const migrations = loadMigrations(dir);
-  const connection = await pool.getConnection();
-  let locked = false;
+  const unlock = await acquireAdvisoryLock(pool, LOCK_NAME, LOCK_TIMEOUT_SECONDS);
+  if (!unlock) {
+    throw new MigrationError('Another migration run holds the lock; try again later');
+  }
   try {
-    const [[lock]] = await connection.query('SELECT GET_LOCK(?, ?) AS acquired', [
-      LOCK_NAME,
-      LOCK_TIMEOUT_SECONDS,
-    ]);
-    // GET_LOCK returns BIGINT, which the pool hands back as a string.
-    if (Number(lock.acquired) !== 1) {
-      throw new MigrationError('Another migration run holds the lock; try again later');
-    }
-    locked = true;
-
-    await connection.query(HISTORY_TABLE_SQL);
-    const history = await readHistory(connection);
+    await pool.query(HISTORY_TABLE_SQL);
+    const history = await readHistory(pool);
     const pending = planMigrations(migrations, history, { allowNewer });
     if (dryRun) {
       return { applied: [], pending: pending.map((m) => m.name), alreadyApplied: history.length };
@@ -185,33 +202,39 @@ export async function runMigrations(
     const applied = [];
     for (const migration of pending) {
       const startedAt = Date.now();
-      for (const [index, statement] of migration.statements.entries()) {
-        try {
-          await connection.query(statement);
-        } catch (error) {
-          // Privilege errors name the account as 'user'@'host'; keep that out of the output.
-          const reason = String(error.sqlMessage ?? error.message).replace(
-            /'[^']*'@'[^']*'/g,
-            '<account>',
-          );
-          throw new MigrationError(
-            `Migration ${migration.name} failed at statement ${index + 1} of ` +
-              `${migration.statements.length} (${error.code ?? 'error'}: ${reason}). ` +
-              'Earlier statements in this migration may already be applied; fix the schema by hand, then re-run.',
-            { cause: error },
-          );
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        for (const [index, statement] of migration.statements.entries()) {
+          try {
+            await connection.query(statement);
+          } catch (error) {
+            // Privilege errors can name the account; keep that out of the output.
+            const reason = String(error.message).replace(/'[^']*'@'[^']*'/g, '<account>');
+            throw new MigrationError(
+              `Migration ${migration.name} failed at statement ${index + 1} of ` +
+                `${migration.statements.length} (${error.sqlState ?? error.code ?? 'error'}: ${reason}). ` +
+                'The whole migration was rolled back; fix the cause, then re-run.',
+              { cause: error },
+            );
+          }
         }
+        await connection.execute(
+          'INSERT INTO schema_migrations (version, name, checksum, execution_ms) VALUES (?, ?, ?, ?)',
+          [migration.version, migration.name, migration.checksum, Date.now() - startedAt],
+        );
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback().catch(() => connection.destroy());
+        throw error;
+      } finally {
+        connection.release();
       }
-      await connection.execute(
-        'INSERT INTO schema_migrations (version, name, checksum, execution_ms) VALUES (?, ?, ?, ?)',
-        [migration.version, migration.name, migration.checksum, Date.now() - startedAt],
-      );
       applied.push(migration.name);
       log?.(`applied ${migration.name}`);
     }
     return { applied, pending: [], alreadyApplied: history.length };
   } finally {
-    if (locked) await connection.query('SELECT RELEASE_LOCK(?)', [LOCK_NAME]).catch(() => {});
-    connection.release();
+    await unlock();
   }
 }

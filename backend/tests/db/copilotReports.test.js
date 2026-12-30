@@ -30,7 +30,11 @@ function ok(res, status = 200) {
   expect(res.status, JSON.stringify(res.body)).toBe(status);
   return res.body;
 }
-const insert = async (sql, params) => String((await pool.execute(sql, params))[0].insertId);
+// Postgres has no insertId; RETURNING id makes the adapter surface it.
+const insert = async (sql, params) =>
+  String(
+    (await pool.execute(/RETURNING/i.test(sql) ? sql : `${sql} RETURNING id`, params))[0].insertId,
+  );
 
 async function addUser(name) {
   const client = await browser(app);
@@ -76,7 +80,7 @@ async function addPage(name, ref, externalId) {
   return insert(
     `INSERT INTO store_page_links (store_business_id, channel_business_id, channel_id, ref_slug,
         linked_by_user_id, rights_verified_at, rights_expires_at)
-     VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) + INTERVAL 30 DAY)`,
+     VALUES (?, ?, ?, ?, ?, clock_timestamp(), clock_timestamp() + INTERVAL '30 days')`,
     [biz.shop, biz.shop, channel, ref, userIds.owner],
   );
 }

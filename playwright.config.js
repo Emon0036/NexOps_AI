@@ -3,10 +3,10 @@ import { resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // End-to-end tests. Starts both dev servers (reusing ones already running locally) against the
-// isolated MySQL TEST database, which tests/e2e/global-setup.js resets and migrates first.
+// isolated Postgres TEST database, which tests/e2e/global-setup.js resets and migrates first.
 // Browsers must be installed once with: npx playwright install chromium
 
-// Locally TEST_DB_* comes from the ignored backend/.env; CI sets environment variables.
+// Locally TEST_DATABASE_URL comes from the ignored backend/.env; CI sets environment variables.
 if (existsSync('backend/.env')) process.loadEnvFile('backend/.env');
 
 export const SHOP_STATE = 'test-results/.auth/business-id.txt';
@@ -73,12 +73,8 @@ export default defineConfig({
         META_APP_SECRET: 'e2e-test-only-meta-app-secret',
         CHANNEL_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64'),
         LOG_LEVEL: 'warn',
-        DB_HOST: process.env.TEST_DB_HOST ?? '',
-        DB_PORT: process.env.TEST_DB_PORT ?? '3306',
-        DB_NAME: process.env.TEST_DB_NAME ?? '',
-        DB_USER: process.env.TEST_DB_USER ?? '',
-        DB_PASSWORD: process.env.TEST_DB_PASSWORD ?? '',
-        DB_SSL_MODE: process.env.TEST_DB_SSL_MODE ?? 'verify',
+        DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
+        DIRECT_DATABASE_URL: '',
         JWT_ACCESS_SECRET: 'e2e-only-jwt-access-key-0123456789-abcdefghijklmnop',
         CSRF_SECRET: 'e2e-only-csrf-key-0123456789-abcdefghijklmnopqrstuvw',
         BCRYPT_COST: '4',

@@ -42,8 +42,9 @@ export async function mergeCart(db, businessId, accountId, lines) {
     await db.execute(
       `INSERT INTO customer_carts (business_id, account_id, product_slug, quantity)
        VALUES (?,?,?,?)
-       ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), 10),
-                             updated_at = CURRENT_TIMESTAMP(3)`,
+       ON CONFLICT (business_id, account_id, product_slug)
+       DO UPDATE SET quantity = LEAST(customer_carts.quantity + EXCLUDED.quantity, 10),
+                     updated_at = clock_timestamp()`,
       [businessId, accountId, line.slug, line.qty],
     );
   }
@@ -52,8 +53,8 @@ export async function mergeCart(db, businessId, accountId, lines) {
 export async function mergeWishlist(db, businessId, accountId, slugs) {
   for (const slug of [...new Set(slugs)]) {
     await db.execute(
-      `INSERT IGNORE INTO customer_wishlists (business_id, account_id, product_slug)
-       VALUES (?,?,?)`,
+      `INSERT INTO customer_wishlists (business_id, account_id, product_slug)
+       VALUES (?,?,?) ON CONFLICT (business_id, account_id, product_slug) DO NOTHING`,
       [businessId, accountId, slug],
     );
   }

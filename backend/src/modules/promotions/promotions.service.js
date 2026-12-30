@@ -24,7 +24,7 @@ const money = (value) => (value === null ? null : decimal(cents(value)));
 
 async function targetsFor(db, businessId) {
   const [rows] = await db.execute(
-    `SELECT promotion_id, target_type AS type, target_key AS \`key\` FROM promotion_targets
+    `SELECT promotion_id, target_type AS type, target_key AS "key" FROM promotion_targets
       WHERE business_id = ? ORDER BY promotion_id, target_type, target_key`,
     [businessId],
   );
@@ -242,10 +242,10 @@ export async function savePromotion(db, m, actor, input, id = null) {
           throw new AppError(409, 'LIMIT_REACHED', 'Archive or delete a promotion first.');
         const [result] = await conn.execute(
           `INSERT INTO promotions (business_id, ${names.join(', ')})
-           VALUES (?, ${names.map(() => '?').join(', ')})`,
+           VALUES (?, ${names.map(() => '?').join(', ')}) RETURNING id`,
           [m.businessId, ...Object.values(values)],
         );
-        promotionId = result.insertId;
+        promotionId = String(result.insertId);
       }
       await assertTargets(conn, m.businessId, input.targets);
       const unique = new Map(input.targets.map((t) => [`${t.type}:${t.key}`, t]));

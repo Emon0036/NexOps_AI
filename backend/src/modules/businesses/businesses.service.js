@@ -23,7 +23,7 @@ const ownerProtected = () =>
 
 /* ---------------- Businesses ---------------- */
 
-/** @param {import('mysql2/promise').Pool} db @param {Actor} actor */
+/** @param {import('../../db/pool.js').PgPool} db @param {Actor} actor */
 export async function listBusinesses(db, actor) {
   const rows = await repo.listBusinessesForUser(db, actor.userId, MAX_LISTED_BUSINESSES);
   return rows.map((row) => repo.toBusiness(row, row.role));
@@ -32,7 +32,7 @@ export async function listBusinesses(db, actor) {
 /**
  * Creates a business with the caller as its owner, in one transaction. The owner always comes
  * from the session; the body cannot name an owner, role or member.
- * @param {import('mysql2/promise').Pool} db @param {Actor} actor
+ * @param {import('../../db/pool.js').PgPool} db @param {Actor} actor
  */
 export async function createBusiness(db, actor, input) {
   const businessId = await withTransaction(db, async (conn) => {
@@ -109,7 +109,7 @@ export async function getOverview(db, membership) {
   }
   if (hasCapability(membership.role, 'finance.read')) {
     const [revenue] = await db.execute(
-      `SELECT COALESCE(SUM(${receivedAmount}),0) AS total FROM orders o
+      `SELECT COALESCE(SUM(${receivedAmount}),0.00) AS total FROM orders o
         WHERE o.business_id=? AND ${paidOrder}`,
       [membership.businessId],
     );

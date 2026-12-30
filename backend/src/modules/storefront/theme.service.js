@@ -103,13 +103,15 @@ const issue = (path, message) => ({
 export async function assertReferences(conn, businessId, document) {
   const refs = listReferences(document);
   const idsOf = (kind) => [...new Set(refs.filter((r) => r.kind === kind).map((r) => r.id))];
-  const [media, collections, products, listings, pages] = await Promise.all([
-    repo.findStoreMedia(conn, businessId, idsOf('media')),
-    repo.findStoreCollections(conn, businessId, idsOf('collection')),
-    repo.findOwnProducts(conn, businessId, idsOf('product')),
-    repo.findGrantedListings(conn, businessId, idsOf('listing')),
-    repo.findStorePageLinks(conn, businessId, idsOf('page')),
-  ]);
+  // Sequential, not Promise.all: `conn` may be one transaction connection, where the
+  // adapter wraps each statement in its own savepoint. Parallel statements on that one
+  // client interleave their savepoints, and releasing the first destroys the rest
+  // ("savepoint does not exist" -> 500 whenever two reference kinds are present).
+  const media = await repo.findStoreMedia(conn, businessId, idsOf('media'));
+  const collections = await repo.findStoreCollections(conn, businessId, idsOf('collection'));
+  const products = await repo.findOwnProducts(conn, businessId, idsOf('product'));
+  const listings = await repo.findGrantedListings(conn, businessId, idsOf('listing'));
+  const pages = await repo.findStorePageLinks(conn, businessId, idsOf('page'));
   const index = (rows) => new Map(rows.map((r) => [String(r.id), r]));
   const found = {
     media: index(media),
@@ -396,7 +398,7 @@ const INFO_PATHS = {
 };
 
 /**
- * @param {import('mysql2/promise').Pool} db
+ * @param {import('../../db/pool.js').PgPool} db
  * @param {{ businessId: string, currency: string, ref: string|null, preview: boolean }} ctx
  * @param {object} document  a parsed theme document
  * @param {{ revision: number|null }} meta

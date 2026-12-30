@@ -37,7 +37,7 @@ const SETTINGS_COLUMNS = {
 const SETTINGS_KEYS = Object.keys(SETTINGS_COLUMNS);
 const settingsValues = (input) => SETTINGS_KEYS.map((k) => input[k] ?? null);
 
-// Deliberately not INSERT ... ON DUPLICATE KEY UPDATE: that also fires on the unique slug key and
+// Deliberately not an upsert: ON CONFLICT would also fire on the unique slug key and
 // would overwrite ANOTHER business's row. A slug clash must surface as ER_DUP_ENTRY instead.
 export async function insertStorefront(db, businessId, userId, input) {
   const columns = SETTINGS_KEYS.map((k) => SETTINGS_COLUMNS[k]);
@@ -60,7 +60,7 @@ export async function updateStorefront(db, businessId, userId, input) {
 export async function setStorefrontStatus(db, businessId, status) {
   await db.execute(
     `UPDATE storefronts
-        SET status = ?, published_at = IF(? = 'published', COALESCE(published_at, CURRENT_TIMESTAMP(3)), published_at)
+        SET status = ?, published_at = CASE WHEN ? = 'published' THEN COALESCE(published_at, clock_timestamp()) ELSE published_at END
       WHERE business_id = ?`,
     [status, status, businessId],
   );
@@ -87,8 +87,8 @@ export async function replaceDeliveryOptions(db, businessId, options) {
 
 export async function countCatalog(db, businessId) {
   const [[row]] = await db.execute(
-    `SELECT SUM(status = 'active') AS active,
-            SUM(status = 'active' AND storefront_visible = TRUE) AS visible
+    `SELECT SUM((status = 'active')::int) AS active,
+            SUM((status = 'active' AND storefront_visible = TRUE)::int) AS visible
        FROM products WHERE business_id = ?`,
     [businessId],
   );
@@ -115,16 +115,16 @@ export async function productSlugTaken(db, businessId, slug, exceptProductId) {
 }
 
 export async function updateProductStorefront(conn, businessId, productId, { slug, visible }) {
-  const flag = visible ? 1 : 0;
-  // MySQL applies SET assignments left to right, so the publish time is computed from the
-  // previous visibility before storefront_visible changes.
+  // Postgres evaluates every SET right-hand side against the old row, so the publish time
+  // is computed from the previous visibility before storefront_visible changes.
   await conn.execute(
     `UPDATE products
-        SET storefront_published_at = IF(? = 1 AND storefront_visible = FALSE, CURRENT_TIMESTAMP(3),
-                                         IF(? = 1, storefront_published_at, NULL)),
+        SET storefront_published_at = CASE WHEN ? AND storefront_visible = FALSE
+                                           THEN clock_timestamp()
+                                           WHEN ? THEN storefront_published_at END,
             slug = ?, storefront_visible = ?
       WHERE business_id = ? AND id = ?`,
-    [flag, flag, slug, flag, businessId, productId],
+    [Boolean(visible), Boolean(visible), slug, Boolean(visible), businessId, productId],
   );
 }
 
@@ -163,7 +163,7 @@ export async function listAdminProducts(db, businessId, { search, visibility, pa
     clauses.push(`storefront_visible = ${visibility === 'visible' ? 'TRUE' : 'FALSE'}`);
   if (search) {
     const like = containsPattern(search);
-    clauses.push('(name LIKE ? OR sku LIKE ? OR category LIKE ?)');
+    clauses.push('(name ILIKE ? OR sku ILIKE ? OR category ILIKE ?)');
     params.push(like, like, like);
   }
   const where = clauses.join(' AND ');
@@ -277,7 +277,7 @@ function publicHalves(
   }
   if (search) {
     const like = containsPattern(search);
-    both('(p.name LIKE ? OR p.category LIKE ? OR p.brand LIKE ?)', like, like, like);
+    both('(p.name ILIKE ? OR p.category ILIKE ? OR p.brand ILIKE ?)', like, like, like);
   }
   // Own SKUs join their (assignment-only) listing row; granted SKUs use the grant row itself.
   const ownListing = `SELECT ol.id FROM store_listings ol

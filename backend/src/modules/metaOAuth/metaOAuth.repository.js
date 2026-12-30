@@ -1,30 +1,33 @@
 /**
  * Meta OAuth flow records. Lookups by state hash are global (the state is the only thing Meta
  * echoes back); every later lookup is scoped by business and checked against user and session.
- * `live` is computed by MySQL so expiry never depends on the app server's clock.
+ * `live` is computed by Postgres (a boolean; readers use Number(flow.live), which maps
+ * true->1 / false->0 as it did MySQL's 1/0) so expiry never depends on the app server's clock.
  */
 
 const FLOW_COLUMNS = `id, business_id, user_id, session_id, status, pages_ciphertext, pages_nonce,
-  pages_auth_tag, expires_at, (expires_at > UTC_TIMESTAMP(3)) AS live`;
+  pages_auth_tag, expires_at, (expires_at > clock_timestamp()) AS live`;
 
 /** Ends flows past their expiry (scrubbing any stored Pages) and deletes day-old records. */
 export async function expireStaleFlows(db) {
   await db.execute(
     `UPDATE meta_oauth_flows
         SET status='expired', pages_ciphertext=NULL, pages_nonce=NULL, pages_auth_tag=NULL
-      WHERE status IN ('pending','exchanging','authorized') AND expires_at <= UTC_TIMESTAMP(3)
-      LIMIT 500`,
+      WHERE id IN (SELECT id FROM meta_oauth_flows
+        WHERE status IN ('pending','exchanging','authorized')
+          AND expires_at <= clock_timestamp() LIMIT 500)`,
   );
   await db.execute(
     `DELETE FROM meta_oauth_flows
-      WHERE expires_at <= UTC_TIMESTAMP(3) - INTERVAL 1 DAY LIMIT 500`,
+      WHERE id IN (SELECT id FROM meta_oauth_flows
+        WHERE expires_at <= clock_timestamp() - INTERVAL '1 day' LIMIT 500)`,
   );
 }
 
 export async function insertFlow(db, { businessId, userId, sessionId, stateHash, ttlSeconds }) {
   const [result] = await db.execute(
     `INSERT INTO meta_oauth_flows (business_id, user_id, session_id, state_hash, expires_at)
-     VALUES (?, ?, ?, ?, UTC_TIMESTAMP(3) + INTERVAL ? SECOND)`,
+     VALUES (?, ?, ?, ?, clock_timestamp() + make_interval(secs => ?)) RETURNING id`,
     [businessId, userId, sessionId, stateHash, ttlSeconds],
   );
   const [rows] = await db.execute(`SELECT expires_at FROM meta_oauth_flows WHERE id=?`, [
@@ -73,7 +76,7 @@ export async function authorizeFlow(db, flowId, encrypted, ttlSeconds) {
   const [result] = await db.execute(
     `UPDATE meta_oauth_flows
         SET status='authorized', pages_ciphertext=?, pages_nonce=?, pages_auth_tag=?,
-            expires_at=UTC_TIMESTAMP(3) + INTERVAL ? SECOND
+            expires_at=clock_timestamp() + make_interval(secs => ?)
       WHERE id=? AND status='exchanging'`,
     [encrypted.ciphertext, encrypted.nonce, encrypted.authTag, ttlSeconds, flowId],
   );
@@ -106,7 +109,7 @@ export async function activePageOwners(db, pageIds) {
 
 export async function setWebhookSubscribed(db, businessId, channelId, subscribed) {
   await db.execute(
-    `UPDATE channels SET webhook_subscribed_at=${subscribed ? 'UTC_TIMESTAMP(3)' : 'NULL'}
+    `UPDATE channels SET webhook_subscribed_at=${subscribed ? 'clock_timestamp()' : 'NULL'}
       WHERE business_id=? AND id=? AND status='connected'`,
     [businessId, channelId],
   );

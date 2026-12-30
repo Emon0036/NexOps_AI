@@ -180,7 +180,7 @@ async function knowledgeEntries(db, businessId) {
  * them), public delivery options, policies and FAQ, the owner's shared knowledge entries and the
  * chat itself. No customer, order, finance or other-tenant data exists here, and no entry kept
  * for one Facebook Page.
- * @param {import('mysql2/promise').Pool} db
+ * @param {import('../../db/pool.js').PgPool} db
  * @param {object} store row from findChatStore
  * @param {{ history: { author: string, body: string }[], page: object, cart: string[] }} input
  */

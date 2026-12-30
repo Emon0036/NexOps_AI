@@ -86,7 +86,7 @@ export async function findTrackedOrder(db, slug, tokenHash) {
     `SELECT o.*
        FROM orders o
        JOIN storefronts s ON s.business_id = o.business_id
-      WHERE s.slug = ? AND o.tracking_token_hash = ? AND o.tracking_expires_at > CURRENT_TIMESTAMP(3)`,
+      WHERE s.slug = ? AND o.tracking_token_hash = ? AND o.tracking_expires_at > clock_timestamp()`,
     [slug, tokenHash],
   );
   return rows[0] ?? null;
@@ -112,7 +112,7 @@ export async function listAccountOrders(db, businessId, accountId, { page, pageS
 
 export async function findAccountOrder(db, businessId, accountId, orderNumber) {
   const [rows] = await db.execute(
-    'SELECT * FROM orders WHERE business_id = ? AND customer_account_id = ? AND order_number = ?',
+    'SELECT * FROM orders WHERE business_id = ? AND customer_account_id = ? AND lower(order_number) = lower(?)',
     [businessId, accountId, orderNumber],
   );
   return rows[0] ?? null;
@@ -122,7 +122,7 @@ export async function findAccountOrder(db, businessId, accountId, orderNumber) {
 export async function currentSlugs(db, businessId, orderId) {
   const [rows] = await db.execute(
     `SELECT i.product_id, i.product_name, i.quantity,
-            IF(COALESCE(i.source_business_id, i.business_id) = i.business_id, p.slug, l.slug) AS slug
+            CASE WHEN COALESCE(i.source_business_id, i.business_id) = i.business_id THEN p.slug ELSE l.slug END AS slug
        FROM order_items i
        LEFT JOIN products p ON p.business_id = i.business_id AND p.id = i.product_id
        LEFT JOIN store_listings l ON l.store_business_id = i.business_id

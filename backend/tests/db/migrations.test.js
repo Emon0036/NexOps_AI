@@ -80,7 +80,7 @@ afterAll(async () => {
 
 async function tableNames() {
   const [rows] = await pool.query(
-    'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name',
+    "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name",
   );
   return rows.map((row) => row.name);
 }
@@ -90,23 +90,23 @@ describe('migration failure handling', () => {
     await resetTestDatabase(pool);
     const dir = mkdtempSync(join(tmpdir(), 'nexops-failing-'));
     try {
-      writeFileSync(
-        join(dir, '0001_ok.sql'),
-        'CREATE TABLE t_ok (id INT PRIMARY KEY) ENGINE=InnoDB;',
-      );
+      writeFileSync(join(dir, '0001_ok.sql'), 'CREATE TABLE t_ok (id integer PRIMARY KEY);');
       writeFileSync(
         join(dir, '0002_broken.sql'),
-        'CREATE TABLE t_partial (id INT PRIMARY KEY) ENGINE=InnoDB;\nCREATE TABLE t_bad (id NOT_A_TYPE);',
+        'CREATE TABLE t_partial (id integer PRIMARY KEY);\nCREATE TABLE t_bad (id NOT_A_TYPE);',
       );
 
       const error = await runMigrations(pool, { dir }).catch((e) => e);
       expect(error).toBeInstanceOf(MigrationError);
-      expect(error.message).toMatch(/0002_broken failed at statement 2 of 2 \(ER_PARSE_ERROR/);
+      expect(error.message).toMatch(
+        /0002_broken failed at statement 2 of 2 \((42704|42601|ER_PARSE_ERROR)/,
+      );
 
       const [history] = await pool.query('SELECT name FROM schema_migrations');
       expect(history.map((row) => row.name)).toEqual(['0001_ok']);
-      // DDL commits implicitly: the first statement of the failed migration stays applied.
-      expect(await tableNames()).toEqual(['schema_migrations', 't_ok', 't_partial']);
+      // Postgres DDL is transactional: the whole failed migration rolls back, so its first
+      // statement does not stay applied and there is nothing to repair by hand.
+      expect(await tableNames()).toEqual(['schema_migrations', 't_ok']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -145,22 +145,24 @@ describe('repository migrations on a fresh database', () => {
     expect(Number(count)).toBe(35);
   });
 
-  it('create InnoDB utf8mb4 tables only', async () => {
-    const [rows] = await pool.query(
-      `SELECT table_name AS name, engine AS engine, table_collation AS collation
-         FROM information_schema.tables WHERE table_schema = DATABASE()`,
+  it('creates UTF8 tables in the public schema only', async () => {
+    const [[db]] = await pool.query(
+      'SELECT pg_encoding_to_char(encoding) AS encoding FROM pg_database WHERE datname = current_database()',
     );
-    for (const row of rows) {
-      expect(row.engine, row.name).toBe('InnoDB');
-      expect(row.collation, row.name).toMatch(/^utf8mb4_/);
-    }
+    expect(db.encoding).toBe('UTF8');
+    const [rows] = await pool.query(
+      `SELECT table_name AS name FROM information_schema.tables
+        WHERE table_schema <> 'public' AND table_schema NOT LIKE 'pg_%'
+          AND table_schema <> 'information_schema'`,
+    );
+    expect(rows).toEqual([]);
   });
 
   it('declare the expected foreign keys and unique keys', async () => {
     const [fks] = await pool.query(
-      `SELECT constraint_name AS name, delete_rule AS onDelete
+      `SELECT constraint_name AS name, delete_rule AS "onDelete"
          FROM information_schema.referential_constraints
-        WHERE constraint_schema = DATABASE() ORDER BY constraint_name`,
+        WHERE constraint_schema = 'public' ORDER BY constraint_name`,
     );
     expect(fks).toEqual([
       { name: 'fk_ai_autopilot_runs_conversation', onDelete: 'RESTRICT' },
@@ -278,146 +280,149 @@ describe('repository migrations on a fresh database', () => {
     ]);
 
     const [uniques] = await pool.query(
-      `SELECT table_name AS tbl, index_name AS name
-         FROM information_schema.statistics
-        WHERE table_schema = DATABASE() AND non_unique = 0 AND seq_in_index = 1
-          AND table_name <> 'schema_migrations'
-        ORDER BY table_name, index_name`,
+      `SELECT t.relname AS tbl, i.relname AS name
+         FROM pg_index x
+         JOIN pg_class t ON t.oid = x.indrelid
+         JOIN pg_class i ON i.oid = x.indexrelid
+         JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = 'public' AND x.indisunique AND t.relname <> 'schema_migrations'
+        ORDER BY t.relname, i.relname`,
     );
     expect(uniques.map((u) => `${u.tbl}.${u.name}`)).toEqual([
-      'ai_autopilot_runs.PRIMARY',
+      'ai_autopilot_runs.ai_autopilot_runs_pkey',
       'ai_autopilot_runs.uq_ai_autopilot_runs_trigger',
-      'ai_knowledge.PRIMARY',
+      'ai_knowledge.ai_knowledge_pkey',
       'ai_knowledge.uq_ai_knowledge_business_id',
-      'ai_quota_days.PRIMARY',
-      'ai_settings.PRIMARY',
-      'ai_usage.PRIMARY',
-      'audit_logs.PRIMARY',
-      'business_invitations.PRIMARY',
+      'ai_quota_days.ai_quota_days_pkey',
+      'ai_settings.ai_settings_pkey',
+      'ai_usage.ai_usage_pkey',
+      'audit_logs.audit_logs_pkey',
+      'business_invitations.business_invitations_pkey',
       'business_invitations.uq_business_invitations_pending',
-      'business_members.PRIMARY',
-      'businesses.PRIMARY',
-      'channel_contacts.PRIMARY',
+      'business_members.business_members_pkey',
+      'businesses.businesses_pkey',
+      'channel_contacts.channel_contacts_pkey',
       'channel_contacts.uq_channel_contacts_external',
       'channel_contacts.uq_channel_contacts_id',
-      'channels.PRIMARY',
+      'channels.channels_pkey',
       'channels.uq_channels_active_page',
       'channels.uq_channels_business_id',
-      'collection_listings.PRIMARY',
-      'collections.PRIMARY',
+      'collection_listings.collection_listings_pkey',
+      'collections.collections_pkey',
       'collections.uq_collections_business_id',
       'collections.uq_collections_business_slug',
-      'contact_messages.PRIMARY',
-      'conversations.PRIMARY',
+      'contact_messages.contact_messages_pkey',
+      'conversations.conversations_pkey',
       'conversations.uq_conversations_business_id',
       'conversations.uq_conversations_external',
-      'customer_accounts.PRIMARY',
+      'customer_accounts.customer_accounts_pkey',
       'customer_accounts.uq_customer_accounts_business_id',
       'customer_accounts.uq_customer_accounts_email',
-      'customer_addresses.PRIMARY',
+      'customer_addresses.customer_addresses_pkey',
       'customer_addresses.uq_customer_addresses_default',
-      'customer_carts.PRIMARY',
-      'customer_sessions.PRIMARY',
+      'customer_carts.customer_carts_pkey',
+      'customer_sessions.customer_sessions_pkey',
       'customer_sessions.uq_customer_sessions_token',
-      'customer_tokens.PRIMARY',
+      'customer_tokens.customer_tokens_pkey',
       'customer_tokens.uq_customer_tokens_hash',
-      'customer_wishlists.PRIMARY',
-      'customers.PRIMARY',
+      'customer_wishlists.customer_wishlists_pkey',
+      'customers.customers_pkey',
       'customers.uq_customers_business_id',
-      'expenses.PRIMARY',
-      'external_connections.PRIMARY',
+      'expenses.expenses_pkey',
+      'external_connections.external_connections_pkey',
       'external_connections.uq_external_business',
       'external_connections.uq_external_origin',
       'external_connections.uq_external_provider',
       'external_connections.uq_external_public',
-      'external_events.PRIMARY',
+      'external_events.external_events_pkey',
       'external_events.uq_external_event',
-      'external_mappings.PRIMARY',
+      'external_mappings.external_mappings_pkey',
       'external_mappings.uq_external_product',
       'external_mappings.uq_external_sku',
-      'external_orders.PRIMARY',
+      'external_orders.external_orders_pkey',
       'external_orders.uq_external_order',
-      'inventory_movements.PRIMARY',
-      'listing_page_promotions.PRIMARY',
-      'media_assets.PRIMARY',
+      'inventory_movements.inventory_movements_pkey',
+      'listing_page_promotions.listing_page_promotions_pkey',
+      'media_assets.media_assets_pkey',
       'media_assets.uq_media_assets_business_id',
       'media_assets.uq_media_assets_storage_key',
-      'media_blobs.PRIMARY',
-      'messages.PRIMARY',
+      'media_blobs.media_blobs_pkey',
+      'messages.messages_pkey',
       'messages.uq_messages_client_request',
       'messages.uq_messages_external',
-      'meta_oauth_flows.PRIMARY',
+      'meta_oauth_flows.meta_oauth_flows_pkey',
       'meta_oauth_flows.uq_meta_oauth_flows_business_id',
       'meta_oauth_flows.uq_meta_oauth_flows_state',
-      'meta_webhook_events.PRIMARY',
+      'meta_webhook_events.meta_webhook_events_pkey',
       'meta_webhook_events.uq_meta_webhook_events_key',
-      'newsletter_subscribers.PRIMARY',
+      'newsletter_subscribers.newsletter_subscribers_pkey',
       'newsletter_subscribers.uq_newsletter_subscribers_confirm',
       'newsletter_subscribers.uq_newsletter_subscribers_email',
       'newsletter_subscribers.uq_newsletter_subscribers_unsubscribe',
-      'order_events.PRIMARY',
-      'order_items.PRIMARY',
-      'order_notifications.PRIMARY',
+      'order_events.order_events_pkey',
+      'order_items.order_items_pkey',
+      'order_notifications.order_notifications_pkey',
       'order_notifications.uq_order_notifications_event',
-      'order_request_items.PRIMARY',
-      'order_requests.PRIMARY',
+      'order_request_items.order_request_items_pkey',
+      'order_requests.order_requests_pkey',
       'order_requests.uq_order_requests_active',
-      'orders.PRIMARY',
+      'orders.orders_pkey',
       'orders.uq_orders_business_id',
       'orders.uq_orders_business_number',
       'orders.uq_orders_business_request',
       'orders.uq_orders_tracking_token',
-      'product_families.PRIMARY',
+      'product_families.product_families_pkey',
       'product_families.uq_product_families_business_id',
-      'product_images.PRIMARY',
+      'product_images.product_images_pkey',
       'product_images.uq_product_images_media',
       'product_images.uq_product_images_position',
-      'product_questions.PRIMARY',
-      'product_reviews.PRIMARY',
+      'product_questions.product_questions_pkey',
+      'product_reviews.product_reviews_pkey',
       'product_reviews.uq_product_reviews_business_id',
       'product_reviews.uq_product_reviews_order_item',
-      'products.PRIMARY',
+      'products.products_pkey',
       'products.uq_products_business_id',
       'products.uq_products_business_sku',
       'products.uq_products_business_slug',
       'products.uq_products_family_variant',
-      'promotion_redemptions.PRIMARY',
+      'promotion_redemptions.promotion_redemptions_pkey',
       'promotion_redemptions.uq_promotion_redemptions_order',
-      'promotion_targets.PRIMARY',
-      'promotions.PRIMARY',
+      'promotion_targets.promotion_targets_pkey',
+      'promotion_targets.uq_promotion_targets_key_ci',
+      'promotions.promotions_pkey',
       'promotions.uq_promotions_business_id',
       'promotions.uq_promotions_code',
-      'sessions.PRIMARY',
+      'sessions.sessions_pkey',
       'sessions.uq_sessions_previous_token_hash',
       'sessions.uq_sessions_refresh_token_hash',
-      'store_content.PRIMARY',
+      'store_content.store_content_pkey',
       'store_content.uq_store_content_slug',
-      'store_listings.PRIMARY',
+      'store_listings.store_listings_pkey',
       'store_listings.uq_store_listings_business_id',
       'store_listings.uq_store_listings_sku',
       'store_listings.uq_store_listings_slug',
-      'store_page_links.PRIMARY',
+      'store_page_links.store_page_links_pkey',
       'store_page_links.uq_store_page_links_active_channel',
       'store_page_links.uq_store_page_links_business_id',
       'store_page_links.uq_store_page_links_ref',
       'store_page_links.uq_store_page_links_store_channel',
-      'storefront_delivery_options.PRIMARY',
+      'storefront_delivery_options.storefront_delivery_options_pkey',
       'storefront_delivery_options.uq_delivery_options_business_id',
       'storefront_delivery_options.uq_delivery_options_position',
-      'storefront_revision_media.PRIMARY',
-      'storefront_revisions.PRIMARY',
+      'storefront_revision_media.storefront_revision_media_pkey',
+      'storefront_revisions.storefront_revisions_pkey',
       'storefront_revisions.uq_storefront_revisions_business_id',
       'storefront_revisions.uq_storefront_revisions_number',
-      'storefronts.PRIMARY',
+      'storefronts.storefronts_pkey',
       'storefronts.uq_storefronts_slug',
-      'users.PRIMARY',
       'users.uq_users_email',
-      'web_chat_messages.PRIMARY',
+      'users.users_pkey',
       'web_chat_messages.uq_web_chat_messages_client',
       'web_chat_messages.uq_web_chat_messages_reply',
-      'web_chat_sessions.PRIMARY',
+      'web_chat_messages.web_chat_messages_pkey',
       'web_chat_sessions.uq_web_chat_sessions_business_id',
       'web_chat_sessions.uq_web_chat_sessions_token',
+      'web_chat_sessions.web_chat_sessions_pkey',
     ]);
   });
 });

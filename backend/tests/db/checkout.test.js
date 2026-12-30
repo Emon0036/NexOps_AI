@@ -469,7 +469,7 @@ describe('Commerce E03 guest checkout', () => {
     ).toBe(404);
 
     await pool.execute(
-      'UPDATE orders SET tracking_expires_at = CURRENT_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE order_number = ?',
+      "UPDATE orders SET tracking_expires_at = clock_timestamp() - INTERVAL '1 second' WHERE order_number = ?",
       [placed.body.order.orderNumber],
     );
     const expired = await track(buyer, token);

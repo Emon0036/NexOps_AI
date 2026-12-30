@@ -13,7 +13,7 @@ const ACTIVE = 'r.active_order_id IS NOT NULL';
 export async function insertRequest(conn, { businessId, orderId, accountId, kind, reason, note }) {
   const [result] = await conn.execute(
     `INSERT INTO order_requests (business_id, order_id, customer_account_id, kind, reason, note)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
     [businessId, orderId, accountId, kind, reason, note ?? null],
   );
   return String(result.insertId);
@@ -94,7 +94,7 @@ export async function setRequestStatus(conn, requestId, status, decision = null)
   await conn.execute(
     decision
       ? `UPDATE order_requests SET status = ?, decided_by_user_id = ?, decision_note = ?,
-           decided_at = CURRENT_TIMESTAMP(3) WHERE id = ?`
+           decided_at = clock_timestamp() WHERE id = ?`
       : 'UPDATE order_requests SET status = ? WHERE id = ?',
     decision
       ? [status, decision.userId ?? null, decision.note ?? null, requestId]

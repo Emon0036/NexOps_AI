@@ -49,7 +49,7 @@ export async function enqueueWebhookEvents(db, events) {
            (business_id, channel_id, kind, event_key, page_id, contact_external_id,
             provider_message_id, message_text, occurred_at, is_echo)
          VALUES ${rowPlaceholders}
-         ON DUPLICATE KEY UPDATE event_key=VALUES(event_key)`,
+         ON CONFLICT (event_key) DO NOTHING`,
         values,
       );
       inserted += result.affectedRows;
@@ -63,8 +63,8 @@ export async function claimWebhookEvents(db, limit, leaseExpiresAt) {
     const [rows] = await conn.execute(
       `SELECT id, attempt_count
          FROM meta_webhook_events
-        WHERE (status='pending' AND available_at<=UTC_TIMESTAMP(3))
-           OR (status='processing' AND lease_expires_at<=UTC_TIMESTAMP(3))
+        WHERE (status='pending' AND available_at<=clock_timestamp())
+           OR (status='processing' AND lease_expires_at<=clock_timestamp())
         ORDER BY occurred_at, id
         LIMIT ? FOR UPDATE SKIP LOCKED`,
       [limit],
@@ -99,7 +99,7 @@ export async function processWebhookEvent(db, eventId) {
     if (!event || event.channel_status !== 'connected') {
       await conn.execute(
         `UPDATE meta_webhook_events
-            SET status='ignored', lease_expires_at=NULL, processed_at=UTC_TIMESTAMP(3),
+            SET status='ignored', lease_expires_at=NULL, processed_at=clock_timestamp(),
                 page_id=NULL, contact_external_id=NULL, provider_message_id=NULL, message_text=NULL
           WHERE id=?`,
         [eventId],
@@ -112,13 +112,13 @@ export async function processWebhookEvent(db, eventId) {
       `INSERT INTO channel_contacts
          (business_id, channel_id, external_user_id, display_name)
        VALUES (?, ?, ?, 'Messenger user')
-       ON DUPLICATE KEY UPDATE external_user_id=VALUES(external_user_id)`,
+       ON CONFLICT (business_id, channel_id, external_user_id) DO NOTHING`,
       [event.business_id, event.channel_id, event.contact_external_id],
     );
     const [contactRows] = await conn.execute(
       `SELECT id,
               (profile_checked_at IS NULL
-                OR profile_checked_at < UTC_TIMESTAMP(3) - INTERVAL ${PROFILE_RECHECK_DAYS} DAY) AS profile_due
+                OR profile_checked_at < clock_timestamp() - make_interval(days => ${PROFILE_RECHECK_DAYS})) AS profile_due
          FROM channel_contacts
         WHERE business_id=? AND channel_id=? AND external_user_id=? FOR UPDATE`,
       [event.business_id, event.channel_id, event.contact_external_id],
@@ -154,10 +154,12 @@ export async function processWebhookEvent(db, eventId) {
          (business_id, conversation_id, external_message_id, direction, message_text,
           sender_name, sent_at, delivery_status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE message_text=VALUES(message_text),
-         sender_name=COALESCE(sender_name, VALUES(sender_name)), sent_at=VALUES(sent_at),
-         delivery_status=IF(delivery_status IN ('delivered', 'read'), delivery_status,
-           VALUES(delivery_status))`,
+       ON CONFLICT (business_id, conversation_id, external_message_id) DO UPDATE
+         SET message_text=EXCLUDED.message_text,
+             sender_name=COALESCE(messages.sender_name, EXCLUDED.sender_name),
+             sent_at=EXCLUDED.sent_at,
+             delivery_status=CASE WHEN messages.delivery_status IN ('delivered', 'read')
+                                  THEN messages.delivery_status ELSE EXCLUDED.delivery_status END`,
         [
           event.business_id,
           conversationId,
@@ -186,7 +188,7 @@ export async function processWebhookEvent(db, eventId) {
     await conn.execute(
       `UPDATE meta_webhook_events
           SET status='processed', lease_expires_at=NULL, last_error_code=NULL,
-            processed_at=UTC_TIMESTAMP(3), page_id=NULL, contact_external_id=NULL,
+            processed_at=clock_timestamp(), page_id=NULL, contact_external_id=NULL,
             provider_message_id=NULL, message_text=NULL
         WHERE id=?`,
       [eventId],
@@ -197,7 +199,7 @@ export async function processWebhookEvent(db, eventId) {
       contactId,
       messageId: String(messageRows[0].id),
       inbound: direction === 'inbound',
-      profileDue: direction === 'inbound' && Number(contactRows[0].profile_due) === 1,
+      profileDue: direction === 'inbound' && Boolean(contactRows[0].profile_due),
       ignored: false,
     };
   });
@@ -236,7 +238,7 @@ async function applyReceipt(conn, event) {
   await conn.execute(
     `UPDATE meta_webhook_events
         SET status='processed', lease_expires_at=NULL, last_error_code=NULL,
-          processed_at=UTC_TIMESTAMP(3), page_id=NULL, contact_external_id=NULL,
+          processed_at=clock_timestamp(), page_id=NULL, contact_external_id=NULL,
           provider_message_id=NULL, message_text=NULL
       WHERE id=?`,
     [event.id],
@@ -272,7 +274,7 @@ async function ensureWebhookConversation(conn, businessId, channelId, contactId,
   const [result] = await conn.execute(
     `INSERT INTO conversations
        (business_id, channel_id, contact_id, external_conversation_id, last_message_at)
-     VALUES (?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?) RETURNING id`,
     [businessId, channelId, contactId, placeholderId, occurredAt],
   );
   return String(result.insertId);
@@ -316,7 +318,7 @@ export async function findProfileTarget(db, businessId, contactId) {
 export async function saveContactProfile(db, businessId, contactId, name) {
   const [result] = await db.execute(
     `UPDATE channel_contacts
-        SET display_name=COALESCE(?, display_name), profile_checked_at=UTC_TIMESTAMP(3)
+        SET display_name=COALESCE(?, display_name), profile_checked_at=clock_timestamp()
       WHERE business_id=? AND id=?`,
     [name, businessId, contactId],
   );

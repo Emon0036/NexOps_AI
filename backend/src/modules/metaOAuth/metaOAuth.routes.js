@@ -21,7 +21,7 @@ function perUserLimit(name, limit) {
  * Owner self-service Facebook Page connection. Start and select are owner-only business routes;
  * the callback is authenticated and finds its business from the server-side state record, then
  * rechecks ownership. All three are state-changing, so Origin and CSRF checks apply.
- * @param {{ db: import('mysql2/promise').Pool, config: import('../../config/env.js').AppConfig }} deps
+ * @param {{ db: import('../../db/pool.js').PgPool, config: import('../../config/env.js').AppConfig }} deps
  * @returns {import('../../routing/registerRoutes.js').RouteDefinition[]}
  */
 export function metaOAuthRoutes({ db, config }) {

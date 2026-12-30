@@ -125,7 +125,7 @@ export async function insertPageLink(conn, link) {
     `INSERT INTO store_page_links
        (store_business_id, channel_business_id, channel_id, ref_slug, default_collection_id,
         linked_by_user_id, rights_verified_at, rights_expires_at)
-     VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3) + INTERVAL ? DAY)`,
+     VALUES (?,?,?,?,?,?,clock_timestamp(), clock_timestamp() + make_interval(days => ?)) RETURNING id`,
     [
       link.storeBusinessId,
       link.channelBusinessId,
@@ -143,8 +143,8 @@ export async function reactivatePageLink(conn, storeBusinessId, linkId, link) {
   await conn.execute(
     `UPDATE store_page_links
         SET status = 'active', channel_business_id = ?, linked_by_user_id = ?,
-            default_collection_id = ?, rights_verified_at = CURRENT_TIMESTAMP(3),
-            rights_expires_at = CURRENT_TIMESTAMP(3) + INTERVAL ? DAY,
+            default_collection_id = ?, rights_verified_at = clock_timestamp(),
+            rights_expires_at = clock_timestamp() + make_interval(days => ?),
             revoked_at = NULL, revoked_by_user_id = NULL
       WHERE store_business_id = ? AND id = ?`,
     [
@@ -161,8 +161,8 @@ export async function reactivatePageLink(conn, storeBusinessId, linkId, link) {
 export async function refreshPageRights(conn, storeBusinessId, linkId, userId, ttlDays) {
   await conn.execute(
     `UPDATE store_page_links
-        SET linked_by_user_id = ?, rights_verified_at = CURRENT_TIMESTAMP(3),
-            rights_expires_at = CURRENT_TIMESTAMP(3) + INTERVAL ? DAY
+        SET linked_by_user_id = ?, rights_verified_at = clock_timestamp(),
+            rights_expires_at = clock_timestamp() + make_interval(days => ?)
       WHERE store_business_id = ? AND id = ? AND status = 'active'`,
     [userId, ttlDays, storeBusinessId, linkId],
   );
@@ -178,13 +178,13 @@ export async function setLinkDefaultCollection(conn, storeBusinessId, linkId, co
 export async function setLinkAiWholeStore(conn, storeBusinessId, linkId, wholeStore) {
   await conn.execute(
     'UPDATE store_page_links SET ai_whole_store = ? WHERE store_business_id = ? AND id = ?',
-    [wholeStore ? 1 : 0, storeBusinessId, linkId],
+    [Boolean(wholeStore), storeBusinessId, linkId],
   );
 }
 
 export async function revokePageLink(conn, storeBusinessId, linkId, userId) {
   await conn.execute(
-    `UPDATE store_page_links SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP(3), revoked_by_user_id = ?
+    `UPDATE store_page_links SET status = 'revoked', revoked_at = clock_timestamp(), revoked_by_user_id = ?
       WHERE store_business_id = ? AND id = ? AND status = 'active'`,
     [userId, storeBusinessId, linkId],
   );
@@ -223,13 +223,13 @@ export async function findCollectionsForStore(db, storeBusinessId, collectionIds
 export async function insertCollection(conn, storeBusinessId, input) {
   const [result] = await conn.execute(
     `INSERT INTO collections (business_id, slug, name, description, visible, position)
-     VALUES (?,?,?,?,?,?)`,
+     VALUES (?,?,?,?,?,?) RETURNING id`,
     [
       storeBusinessId,
       input.slug,
       input.name,
       input.description ?? null,
-      input.visible === false ? 0 : 1,
+      input.visible !== false,
       input.position ?? 0,
     ],
   );
@@ -247,7 +247,7 @@ const COLLECTION_COLUMNS = {
 export async function updateCollection(conn, storeBusinessId, collectionId, input) {
   const keys = Object.keys(COLLECTION_COLUMNS).filter((k) => input[k] !== undefined);
   if (keys.length === 0) return;
-  const values = keys.map((k) => (k === 'visible' ? (input[k] ? 1 : 0) : input[k]));
+  const values = keys.map((k) => (k === 'visible' ? Boolean(input[k]) : input[k]));
   await conn.execute(
     `UPDATE collections SET ${keys.map((k) => `${COLLECTION_COLUMNS[k]} = ?`).join(', ')}
       WHERE business_id = ? AND id = ?`,
@@ -295,7 +295,7 @@ export async function listFamilyVariants(db, businessId, familyIds) {
 
 export async function insertFamily(conn, businessId, input) {
   const [result] = await conn.execute(
-    'INSERT INTO product_families (business_id, name, option_names) VALUES (?,?,?)',
+    'INSERT INTO product_families (business_id, name, option_names) VALUES (?,?,?) RETURNING id',
     [businessId, input.name, JSON.stringify(input.optionNames)],
   );
   return String(result.insertId);
@@ -377,7 +377,7 @@ export async function findListingBySku(db, storeBusinessId, sourceBusinessId, pr
 export async function ensureOwnListing(conn, storeBusinessId, productId) {
   await conn.execute(
     `INSERT INTO store_listings (store_business_id, source_business_id, product_id)
-     VALUES (?,?,?) ON DUPLICATE KEY UPDATE id = id`,
+     VALUES (?,?,?) ON CONFLICT (store_business_id, source_business_id, product_id) DO NOTHING`,
     [storeBusinessId, storeBusinessId, productId],
   );
   const [[row]] = await conn.execute(
@@ -427,7 +427,7 @@ export async function listGrantedListings(db, storeBusinessId, { search, state, 
   }
   if (search) {
     const like = containsPattern(search);
-    clauses.push('(p.name LIKE ? OR p.sku LIKE ? OR p.category LIKE ? OR sb.name LIKE ?)');
+    clauses.push('(p.name ILIKE ? OR p.sku ILIKE ? OR p.category ILIKE ? OR sb.name ILIKE ?)');
     params.push(like, like, like, like);
   }
   const where = clauses.join(' AND ');
@@ -490,7 +490,8 @@ export async function replaceCollectionsOfListing(conn, storeBusinessId, listing
 export async function addCollectionsToListing(conn, storeBusinessId, listingId, collectionIds) {
   for (const collectionId of collectionIds) {
     await conn.execute(
-      `INSERT IGNORE INTO collection_listings (business_id, collection_id, listing_id) VALUES (?,?,?)`,
+      `INSERT INTO collection_listings (business_id, collection_id, listing_id) VALUES (?,?,?)
+       ON CONFLICT (collection_id, listing_id) DO NOTHING`,
       [storeBusinessId, collectionId, listingId],
     );
   }
@@ -507,27 +508,28 @@ export async function replacePagesOfListing(conn, storeBusinessId, listingId, li
 export async function addPagesToListing(conn, storeBusinessId, listingId, linkIds) {
   for (const linkId of linkIds) {
     await conn.execute(
-      `INSERT IGNORE INTO listing_page_promotions (business_id, listing_id, link_id) VALUES (?,?,?)`,
+      `INSERT INTO listing_page_promotions (business_id, listing_id, link_id) VALUES (?,?,?)
+       ON CONFLICT (listing_id, link_id) DO NOTHING`,
       [storeBusinessId, listingId, linkId],
     );
   }
 }
 
 export async function setListingPublished(conn, storeBusinessId, listingId, { published, slug }) {
-  const flag = published ? 1 : 0;
   await conn.execute(
     `UPDATE store_listings
-        SET published_at = IF(? = 1 AND published = FALSE, CURRENT_TIMESTAMP(3), IF(? = 1, published_at, NULL)),
+        SET published_at = CASE WHEN ? AND published = FALSE THEN clock_timestamp()
+                                WHEN ? THEN published_at END,
             slug = ?, published = ?
       WHERE store_business_id = ? AND id = ?`,
-    [flag, flag, slug, flag, storeBusinessId, listingId],
+    [Boolean(published), Boolean(published), slug, Boolean(published), storeBusinessId, listingId],
   );
 }
 
 export async function revokeListing(conn, storeBusinessId, listingId, userId) {
   await conn.execute(
     `UPDATE store_listings
-        SET status = 'revoked', published = FALSE, revoked_at = CURRENT_TIMESTAMP(3), revoked_by_user_id = ?
+        SET status = 'revoked', published = FALSE, revoked_at = clock_timestamp(), revoked_by_user_id = ?
       WHERE store_business_id = ? AND id = ? AND status = 'active'`,
     [userId, storeBusinessId, listingId],
   );
@@ -563,7 +565,7 @@ export async function listSourceProducts(
   const params = [sourceBusinessId];
   if (search) {
     const like = containsPattern(search);
-    clauses.push('(p.name LIKE ? OR p.sku LIKE ? OR p.category LIKE ?)');
+    clauses.push('(p.name ILIKE ? OR p.sku ILIKE ? OR p.category ILIKE ?)');
     params.push(like, like, like);
   }
   const where = clauses.join(' AND ');

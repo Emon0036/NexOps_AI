@@ -21,7 +21,7 @@ export async function insertProduct(db, businessId, input) {
   const [r] = await db.execute(
     `INSERT INTO products
     (business_id,name,sku,category,description,price,cost,stock_qty,low_stock_at,status)
-    VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id`,
     [
       businessId,
       input.name,
@@ -64,7 +64,7 @@ export async function listProducts(db, businessId, { search, status, page = 1, p
     params.push(status);
   }
   if (search) {
-    clauses.push('(name LIKE ? OR sku LIKE ? OR category LIKE ?)');
+    clauses.push('(name ILIKE ? OR sku ILIKE ? OR category ILIKE ?)');
     params.push(containsPattern(search), containsPattern(search), containsPattern(search));
   }
   const where = clauses.join(' AND ');
@@ -86,7 +86,7 @@ export async function findCustomer(db, businessId, id) {
 export async function insertCustomer(db, businessId, input) {
   const [r] = await db.execute(
     `INSERT INTO customers
-    (business_id,name,phone,email,city,area,notes,status) VALUES (?,?,?,?,?,?,?,?)`,
+    (business_id,name,phone,email,city,area,notes,status) VALUES (?,?,?,?,?,?,?,?) RETURNING id`,
     [
       businessId,
       input.name,
@@ -125,7 +125,9 @@ export async function listCustomers(db, businessId, { search, status, page = 1, 
     params.push(status);
   }
   if (search) {
-    clauses.push('(name LIKE ? OR phone LIKE ? OR email LIKE ? OR city LIKE ? OR area LIKE ?)');
+    clauses.push(
+      '(name ILIKE ? OR phone ILIKE ? OR email ILIKE ? OR city ILIKE ? OR area ILIKE ?)',
+    );
     params.push(...Array(5).fill(containsPattern(search)));
   }
   const where = clauses.join(' AND ');
@@ -174,7 +176,7 @@ export async function listInventory(db, businessId, { status, search, page = 1, 
   const params = [businessId];
   if (status === 'alerts') clauses.push("status='active' AND stock_qty<=low_stock_at");
   if (search) {
-    clauses.push('(name LIKE ? OR sku LIKE ?)');
+    clauses.push('(name ILIKE ? OR sku ILIKE ?)');
     params.push(containsPattern(search), containsPattern(search));
   }
   const where = clauses.join(' AND ');
@@ -189,10 +191,10 @@ export async function listInventory(db, businessId, { status, search, page = 1, 
 
 export async function findOrderByRequest(conn, businessId, requestKey) {
   if (!requestKey) return null;
-  const [rows] = await conn.execute('SELECT * FROM orders WHERE business_id=? AND request_key=?', [
-    businessId,
-    requestKey,
-  ]);
+  const [rows] = await conn.execute(
+    'SELECT * FROM orders WHERE business_id=? AND lower(request_key)=lower(?)',
+    [businessId, requestKey],
+  );
   return rows[0] ?? null;
 }
 export async function insertOrder(
@@ -228,7 +230,7 @@ export async function insertOrder(
     delivery_fee,total,currency,request_key,request_hash,shipping_name,shipping_phone,shipping_email,
     shipping_address,shipping_city,shipping_area,delivery_label,customer_note,tracking_token_hash,
     tracking_expires_at,customer_account_id,referral_link_id,referral_name,delivery_kind)
-   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
     [
       businessId,
       customerId,
@@ -284,7 +286,7 @@ export async function insertOrderItem(
     `INSERT INTO order_items
  (business_id,order_id,product_id,product_name,product_sku,quantity,unit_price,unit_cost,line_total,
   source_business_id,listing_id,variant_options,discount)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
     [
       businessId,
       orderId,
@@ -326,7 +328,7 @@ export async function findOrder(db, businessId, id) {
 /** Locks one of a signed-in customer's own orders, by its number. */
 export async function lockAccountOrder(db, businessId, accountId, orderNumber) {
   const [rows] = await db.execute(
-    'SELECT * FROM orders WHERE business_id=? AND customer_account_id=? AND order_number=? FOR UPDATE',
+    'SELECT * FROM orders WHERE business_id=? AND customer_account_id=? AND lower(order_number)=lower(?) FOR UPDATE',
     [businessId, accountId, orderNumber],
   );
   return rows[0] ?? null;
@@ -374,7 +376,7 @@ export async function listOrders(db, businessId, query) {
   const { where, params } = orderFilter(query, businessId);
   const [[count]] = await db.execute(
     // The customer join is needed only when the search matches customer names (E08 measurement).
-    `SELECT COUNT(*) count, IF(COUNT(DISTINCT o.currency)<=1,COALESCE(SUM(o.total),0),NULL) AS orderValue,MIN(o.currency) AS currency FROM orders o${query.search ? ' JOIN customers c ON c.business_id=o.business_id AND c.id=o.customer_id' : ''} WHERE ${where}`,
+    `SELECT COUNT(*) count, CASE WHEN COUNT(DISTINCT o.currency)<=1 THEN COALESCE(SUM(o.total),0.00) END AS "orderValue",MIN(o.currency) AS currency FROM orders o${query.search ? ' JOIN customers c ON c.business_id=o.business_id AND c.id=o.customer_id' : ''} WHERE ${where}`,
     params,
   );
   const [rows] = await db.execute(
@@ -419,7 +421,7 @@ export async function updatePaymentStatus(conn, businessId, id, status) {
 export async function insertExpense(db, businessId, input) {
   const [r] = await db.execute(
     `INSERT INTO expenses
- (business_id,amount,category,expense_date,note) VALUES (?,?,?,?,?)`,
+ (business_id,amount,category,expense_date,note) VALUES (?,?,?,?,?) RETURNING id`,
     [businessId, input.amount, input.category, input.expenseDate, input.note ?? null],
   );
   return String(r.insertId);
@@ -455,12 +457,12 @@ export async function listExpenses(db, businessId, { from, to, search, page = 1,
     params.push(from, to);
   }
   if (search) {
-    clauses.push('(category LIKE ? OR note LIKE ?)');
+    clauses.push('(category ILIKE ? OR note ILIKE ?)');
     params.push(containsPattern(search), containsPattern(search));
   }
   const where = clauses.join(' AND ');
   const [[count]] = await db.execute(
-    `SELECT COUNT(*) count,COALESCE(SUM(amount),0) AS expenseTotal FROM expenses WHERE ${where}`,
+    `SELECT COUNT(*) count,COALESCE(SUM(amount),0.00) AS "expenseTotal" FROM expenses WHERE ${where}`,
     params,
   );
   const [rows] = await db.execute(
@@ -487,8 +489,8 @@ export async function inventoryAlerts(db, businessId) {
     [businessId, String(MAX_INVENTORY_ALERTS)],
   );
   const [[counts]] = await db.execute(
-    `SELECT COALESCE(SUM(stock_qty=0),0) AS out_of_stock,
-            COALESCE(SUM(stock_qty>0 AND stock_qty<=low_stock_at),0) AS low_stock
+    `SELECT COALESCE(SUM((stock_qty=0)::int),0) AS out_of_stock,
+            COALESCE(SUM((stock_qty>0 AND stock_qty<=low_stock_at)::int),0) AS low_stock
        FROM products WHERE business_id=? AND status='active'`,
     [businessId],
   );
@@ -503,7 +505,7 @@ export async function listMovements(db, id, { from, to, page = 1, pageSize = 20 
     params,
   );
   const [items] = await db.execute(
-    `SELECT p.name,p.sku,m.delta_qty AS delta,m.created_at AS createdAt,m.id
+    `SELECT p.name,p.sku,m.delta_qty AS delta,m.created_at AS "createdAt",m.id
  FROM inventory_movements m JOIN products p ON p.id=m.product_id AND p.business_id=m.business_id WHERE ${where}
  ORDER BY m.created_at DESC,m.id DESC LIMIT ? OFFSET ?`,
     [...params, pageSize, (page - 1) * pageSize],
@@ -555,9 +557,9 @@ export async function listPublicOrderEvents(db, businessId, orderId) {
 export async function recordPayment(conn, businessId, id, status) {
   await conn.execute(
     `UPDATE orders SET payment_status=?,
- paid_at=IF(?='paid',CURRENT_TIMESTAMP(3),paid_at),
- refunded_at=IF(?='refunded',CURRENT_TIMESTAMP(3),refunded_at),
- refunded_amount=IF(?='refunded',total,refunded_amount)
+ paid_at=CASE WHEN ?='paid' THEN clock_timestamp() ELSE paid_at END,
+ refunded_at=CASE WHEN ?='refunded' THEN clock_timestamp() ELSE refunded_at END,
+ refunded_amount=CASE WHEN ?='refunded' THEN total ELSE refunded_amount END
  WHERE business_id=? AND id=?`,
     [status, status, status, status, businessId, id],
   );
@@ -565,7 +567,7 @@ export async function recordPayment(conn, businessId, id, status) {
 /** Everything given back so far on an order that stays paid. */
 export async function setRefundedAmount(conn, businessId, id, amount) {
   await conn.execute(
-    'UPDATE orders SET refunded_amount=?,refunded_at=CURRENT_TIMESTAMP(3) WHERE business_id=? AND id=?',
+    'UPDATE orders SET refunded_amount=?,refunded_at=clock_timestamp() WHERE business_id=? AND id=?',
     [amount, businessId, id],
   );
 }
@@ -580,10 +582,10 @@ export async function updateDelivery(conn, businessId, id, { courierName, tracki
 export async function customerOrderSummary(db, businessId, customerId) {
   const [[row]] = await db.execute(
     `SELECT COUNT(*) orders,
- COUNT(IF(${eligibleOrder},1,NULL)) eligibleOrders,
- IF(COUNT(DISTINCT o.currency)<=1,COALESCE(SUM(IF(${eligibleOrder},o.total,0)),0),NULL) eligibleValue,
- IF(COUNT(DISTINCT o.currency)<=1,COALESCE(SUM(IF(${paidOrder},${receivedAmount},0)),0),NULL) paidValue,
- MIN(o.currency) currency, MIN(o.created_at) firstOrderAt, MAX(o.created_at) lastOrderAt
+ COUNT(*) FILTER (WHERE ${eligibleOrder}) "eligibleOrders",
+ CASE WHEN COUNT(DISTINCT o.currency)<=1 THEN COALESCE(SUM(o.total) FILTER (WHERE ${eligibleOrder}),0.00) END "eligibleValue",
+ CASE WHEN COUNT(DISTINCT o.currency)<=1 THEN COALESCE(SUM(${receivedAmount}) FILTER (WHERE ${paidOrder}),0.00) END "paidValue",
+ MIN(o.currency) currency, MIN(o.created_at) "firstOrderAt", MAX(o.created_at) "lastOrderAt"
  FROM orders o WHERE o.business_id=? AND o.customer_id=?`,
     [businessId, customerId],
   );
@@ -595,12 +597,12 @@ export async function orderOutcomes(db, businessId, range) {
   const { where, params } = orderFilter(range, businessId);
   const [[row]] = await db.execute(
     `SELECT COUNT(*) placed,
- COUNT(IF(o.status='cancelled',1,NULL)) cancelled,
- COUNT(IF(o.status='returned',1,NULL)) returned,
- COUNT(IF(${eligibleOrder} AND o.payment_status IN ('pending','cod'),1,NULL)) awaitingCount,
- IF(COUNT(DISTINCT o.currency)<=1,COALESCE(SUM(IF(${eligibleOrder} AND o.payment_status IN ('pending','cod'),o.total,0)),0),NULL) awaitingValue,
- COUNT(IF(${refundedOrder},1,NULL)) refundedCount,
- IF(COUNT(DISTINCT o.currency)<=1,COALESCE(SUM(o.refunded_amount),0),NULL) refundedValue
+ COUNT(*) FILTER (WHERE o.status='cancelled') cancelled,
+ COUNT(*) FILTER (WHERE o.status='returned') returned,
+ COUNT(*) FILTER (WHERE ${eligibleOrder} AND o.payment_status IN ('pending','cod')) "awaitingCount",
+ CASE WHEN COUNT(DISTINCT o.currency)<=1 THEN COALESCE(SUM(o.total) FILTER (WHERE ${eligibleOrder} AND o.payment_status IN ('pending','cod')),0.00) END "awaitingValue",
+ COUNT(*) FILTER (WHERE ${refundedOrder}) "refundedCount",
+ CASE WHEN COUNT(DISTINCT o.currency)<=1 THEN COALESCE(SUM(o.refunded_amount),0.00) END "refundedValue"
  FROM orders o WHERE ${where}`,
     params,
   );
@@ -609,9 +611,9 @@ export async function orderOutcomes(db, businessId, range) {
 export async function ordersBySource(db, businessId, range) {
   const { where, params } = orderFilter(range, businessId);
   const [rows] = await db.execute(
-    `SELECT o.source, COUNT(*) placed, COUNT(IF(${eligibleOrder},1,NULL)) eligible,
- IF(COUNT(DISTINCT o.currency)<=1,COALESCE(SUM(IF(${eligibleOrder},o.total,0)),0),NULL) orderValue,
- IF(COUNT(DISTINCT o.currency)<=1,COALESCE(SUM(IF(${paidOrder},${receivedAmount},0)),0),NULL) paidRevenue
+    `SELECT o.source, COUNT(*) placed, COUNT(*) FILTER (WHERE ${eligibleOrder}) eligible,
+ CASE WHEN COUNT(DISTINCT o.currency)<=1 THEN COALESCE(SUM(o.total) FILTER (WHERE ${eligibleOrder}),0.00) END "orderValue",
+ CASE WHEN COUNT(DISTINCT o.currency)<=1 THEN COALESCE(SUM(${receivedAmount}) FILTER (WHERE ${paidOrder}),0.00) END "paidRevenue"
  FROM orders o WHERE ${where} GROUP BY o.source ORDER BY o.source`,
     params,
   );
@@ -619,7 +621,7 @@ export async function ordersBySource(db, businessId, range) {
 }
 export async function expenseTotal(db, businessId, { from, to }) {
   const [[row]] = await db.execute(
-    'SELECT COALESCE(SUM(amount),0) total FROM expenses WHERE business_id=? AND expense_date BETWEEN ? AND ?',
+    'SELECT COALESCE(SUM(amount),0.00) total FROM expenses WHERE business_id=? AND expense_date BETWEEN ? AND ?',
     [businessId, from, to],
   );
   return row.total;
@@ -687,7 +689,10 @@ export async function eraseCustomer(db, businessId, customerId) {
   for (const { id } of accounts) await closeAccount(db, businessId, String(id));
   for (const { email } of addresses)
     for (const table of ['contact_messages', 'newsletter_subscribers'])
-      await db.execute(`DELETE FROM ${table} WHERE business_id=? AND email=?`, [businessId, email]);
+      await db.execute(`DELETE FROM ${table} WHERE business_id=? AND lower(email)=lower(?)`, [
+        businessId,
+        email,
+      ]);
   await db.execute(
     `UPDATE customers SET name=?, phone=NULL, email=NULL, city=NULL, area=NULL, notes=NULL
       WHERE business_id=? AND id=?`,
@@ -695,16 +700,17 @@ export async function eraseCustomer(db, businessId, customerId) {
   );
   // Reviews carry a name and free text written by the buyer.
   await db.execute(
-    `DELETE r FROM product_reviews r
-       JOIN orders o ON o.business_id=r.business_id AND o.id=r.order_id
-      WHERE o.business_id=? AND o.customer_id=?`,
+    `DELETE FROM product_reviews r USING orders o
+      WHERE o.business_id=r.business_id AND o.id=r.order_id
+        AND o.business_id=? AND o.customer_id=?`,
     [businessId, customerId],
   );
   // What the buyer wrote when asking to cancel or return; the decision itself stays.
   await db.execute(
-    `UPDATE order_requests r JOIN orders o ON o.business_id=r.business_id AND o.id=r.order_id
-        SET r.note=NULL, r.decision_note=NULL, r.customer_account_id=NULL
-      WHERE o.business_id=? AND o.customer_id=?`,
+    `UPDATE order_requests r SET note=NULL, decision_note=NULL, customer_account_id=NULL
+       FROM orders o
+      WHERE o.business_id=r.business_id AND o.id=r.order_id
+        AND o.business_id=? AND o.customer_id=?`,
     [businessId, customerId],
   );
   const [orders] = await db.execute(
@@ -715,16 +721,18 @@ export async function eraseCustomer(db, businessId, customerId) {
     [businessId, customerId],
   );
   await db.execute(
-    `UPDATE promotion_redemptions r JOIN orders o ON o.business_id=r.business_id AND o.id=r.order_id
-        SET r.customer_account_id=NULL WHERE o.business_id=? AND o.customer_id=?`,
+    `UPDATE promotion_redemptions r SET customer_account_id=NULL FROM orders o
+      WHERE o.business_id=r.business_id AND o.id=r.order_id
+        AND o.business_id=? AND o.customer_id=?`,
     [businessId, customerId],
   );
   const [events] = await db.execute(
     `UPDATE external_events e
-       JOIN external_orders x ON x.connection_id=e.connection_id AND x.remote_id=e.remote_id
-       JOIN orders o ON o.id=x.order_id
-        SET e.payload=NULL, e.state=IF(e.state IN ('queued','failed','review'),'ignored',e.state)
-      WHERE o.business_id=? AND o.customer_id=? AND e.business_id=?`,
+        SET payload=NULL,
+            state=CASE WHEN e.state IN ('queued','failed','review') THEN 'ignored' ELSE e.state END
+       FROM external_orders x JOIN orders o ON o.id=x.order_id
+      WHERE x.connection_id=e.connection_id AND x.remote_id=e.remote_id
+        AND o.business_id=? AND o.customer_id=? AND e.business_id=?`,
     [businessId, customerId, businessId],
   );
   return {
@@ -767,7 +775,7 @@ export async function findSuppliedLine(db, businessId, itemId) {
 
 export async function setLinePacked(conn, itemId, packed) {
   await conn.execute(
-    'UPDATE order_items SET packed_at=IF(?,CURRENT_TIMESTAMP(3),NULL) WHERE id=?',
-    [packed ? 1 : 0, itemId],
+    'UPDATE order_items SET packed_at=CASE WHEN ? THEN clock_timestamp() END WHERE id=?',
+    [Boolean(packed), itemId],
   );
 }

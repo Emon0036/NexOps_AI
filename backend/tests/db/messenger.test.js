@@ -64,7 +64,7 @@ async function seedChannel(businessId = businesses.owner) {
   const [result] = await pool.execute(
     `INSERT INTO channels
        (business_id,platform,external_account_id,display_name,token_ciphertext,token_nonce,token_auth_tag)
-     VALUES (?,'facebook_messenger',?,?,?,?,?)`,
+     VALUES (?,'facebook_messenger',?,?,?,?,?) RETURNING id`,
     [businessId, pageId, 'Test Page', encrypted.ciphertext, encrypted.nonce, encrypted.authTag],
   );
   return { id: String(result.insertId), pageId };
@@ -74,12 +74,12 @@ async function seedConversation(channel, { inboundAt = new Date() } = {}) {
   const externalConversationId = `remote-${conversationSequence++}`;
   const [contact] = await pool.execute(
     `INSERT INTO channel_contacts (business_id,channel_id,external_user_id,display_name)
-     VALUES (?,?,?,?)`,
+     VALUES (?,?,?,?) RETURNING id`,
     [businesses.owner, channel.id, `person-${conversationSequence}`, 'Test Customer'],
   );
   const [conversation] = await pool.execute(
     `INSERT INTO conversations (business_id,channel_id,contact_id,external_conversation_id,last_message_at)
-     VALUES (?,?,?,?,?)`,
+     VALUES (?,?,?,?,?) RETURNING id`,
     [businesses.owner, channel.id, contact.insertId, externalConversationId, inboundAt],
   );
   await pool.execute(
@@ -108,7 +108,7 @@ beforeAll(async () => {
     ['messengerViewer', 'viewer'],
   ]) {
     await pool.execute(
-      'INSERT INTO business_members (business_id,user_id,role,status) VALUES (?,?,?,"active")',
+      "INSERT INTO business_members (business_id,user_id,role,status) VALUES (?,?,?,'active')",
       [businesses.owner, users[name].id, role],
     );
   }
@@ -125,7 +125,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-describe('Messenger inbox API against MySQL', () => {
+describe('Messenger inbox API against Postgres', () => {
   it('keeps Page credentials private and enforces business and role scope', async () => {
     const channel = await seedChannel();
     const owner = await signIn('messengerOwner');
@@ -457,7 +457,7 @@ describe('Messenger inbox API against MySQL', () => {
     expect(manual.status).toBe(200);
     expect(manual.body).toEqual({ channel: { id: channel.id, scanMode: 'manual' } });
     // Stamp an attempt, then switch back: auto must be due immediately.
-    await pool.execute('UPDATE channels SET last_scan_attempt_at=UTC_TIMESTAMP(3) WHERE id=?', [
+    await pool.execute('UPDATE channels SET last_scan_attempt_at=clock_timestamp() WHERE id=?', [
       channel.id,
     ]);
     expect((await owner.patch(path, { scanMode: 'auto' })).status).toBe(200);
@@ -489,7 +489,7 @@ describe('Messenger inbox API against MySQL', () => {
       pool.execute(
         `INSERT INTO messages
            (business_id,conversation_id,direction,message_text,sender_name,sent_at,delivery_status)
-         VALUES (?,?,'outbound',?,'Owner',UTC_TIMESTAMP(3),'unknown')`,
+         VALUES (?,?,'outbound',?,'Owner',clock_timestamp(),'unknown')`,
         [businesses.owner, conversationId, text],
       );
     await insertUnknown('Check me in Meta');
@@ -532,18 +532,18 @@ describe('Messenger inbox API against MySQL', () => {
     // instead of inserting a duplicate. It lives in the conversation sync will import into.
     const [contact] = await pool.execute(
       `INSERT INTO channel_contacts (business_id,channel_id,external_user_id,display_name)
-       VALUES (?,?, 'person-reconcile', 'Remote Customer')`,
+       VALUES (?,?, 'person-reconcile', 'Remote Customer') RETURNING id`,
       [businesses.owner, channel.id],
     );
     const [reconcileConversation] = await pool.execute(
       `INSERT INTO conversations (business_id,channel_id,contact_id,external_conversation_id)
-       VALUES (?,?,?,'remote-conversation-reconcile')`,
+       VALUES (?,?,?,'remote-conversation-reconcile') RETURNING id`,
       [businesses.owner, channel.id, contact.insertId],
     );
     await pool.execute(
       `INSERT INTO messages
          (business_id,conversation_id,direction,message_text,sender_name,sent_at,delivery_status)
-       VALUES (?,?,'outbound','Sync reconcile me','Owner',UTC_TIMESTAMP(3),'unknown')`,
+       VALUES (?,?,'outbound','Sync reconcile me','Owner',clock_timestamp(),'unknown')`,
       [businesses.owner, reconcileConversation.insertId],
     );
     const updatedAt = new Date().toISOString();
