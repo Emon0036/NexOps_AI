@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # postgres-neon listed so the port branch gets CI before a PR exists.
+    # Remove it again once the port merges to main.
+    branches: [main, postgres-neon]
   pull_request:
 
 permissions:
@@ -12,19 +14,18 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Throwaway MySQL for the isolated integration suite. These credentials exist only inside
+    # Throwaway Postgres for the isolated integration suite. These credentials exist only inside
     # this CI container and are not secrets.
     services:
-      mysql:
-        image: mysql:8.4
+      postgres:
+        image: postgres:17
         env:
-          MYSQL_ROOT_PASSWORD: ci-root-only
-          MYSQL_DATABASE: nexops_test
-          MYSQL_USER: nexops_test
-          MYSQL_PASSWORD: ci-test-only
-        ports: ['3306:3306']
+          POSTGRES_DB: nexops_test
+          POSTGRES_USER: nexops_test
+          POSTGRES_PASSWORD: ci-test-only
+        ports: ['5432:5432']
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-only"
+          --health-cmd="pg_isready -U nexops_test -d nexops_test"
           --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v4
@@ -38,12 +39,8 @@ jobs:
       - run: npm test
       - run: npm run test:db
         env:
-          TEST_DB_HOST: 127.0.0.1
-          TEST_DB_PORT: '3306'
-          TEST_DB_NAME: nexops_test
-          TEST_DB_USER: nexops_test
-          TEST_DB_PASSWORD: ci-test-only
-          TEST_DB_SSL_MODE: disabled
+          # Local host + name ending in _test: the test-database guard requires both.
+          TEST_DATABASE_URL: postgresql://nexops_test:ci-test-only@127.0.0.1:5432/nexops_test
       - run: npm run build
 
   e2e:
@@ -55,26 +52,20 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5]
-    # The e2e backend signs users in against a throwaway MySQL (CI-only credentials, not secrets).
+    # The e2e backend signs users in against a throwaway Postgres (CI-only credentials, not secrets).
     services:
-      mysql:
-        image: mysql:8.4
+      postgres:
+        image: postgres:17
         env:
-          MYSQL_ROOT_PASSWORD: ci-root-only
-          MYSQL_DATABASE: nexops_test
-          MYSQL_USER: nexops_test
-          MYSQL_PASSWORD: ci-test-only
-        ports: ['3306:3306']
+          POSTGRES_DB: nexops_test
+          POSTGRES_USER: nexops_test
+          POSTGRES_PASSWORD: ci-test-only
+        ports: ['5432:5432']
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-only"
+          --health-cmd="pg_isready -U nexops_test -d nexops_test"
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
-      TEST_DB_HOST: 127.0.0.1
-      TEST_DB_PORT: '3306'
-      TEST_DB_NAME: nexops_test
-      TEST_DB_USER: nexops_test
-      TEST_DB_PASSWORD: ci-test-only
-      TEST_DB_SSL_MODE: disabled
+      TEST_DATABASE_URL: postgresql://nexops_test:ci-test-only@127.0.0.1:5432/nexops_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
